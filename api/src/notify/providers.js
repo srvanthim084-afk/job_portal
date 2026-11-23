@@ -27,6 +27,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { existsSync } from 'node:fs';
 import { sendViaGateway } from './sms-gateways.js';
+import { refreshHostIntegrations, hostSmsActive, sendSmsViaHost } from './host-integrations.js';
 
 const NOT_CONFIGURED = (provider, hint) => ({
   status: 'not_configured', provider, error: hint,
@@ -314,6 +315,7 @@ export const emailProvider = {
     || (config.emailFrom && config.emailApiKey)),
 
   async send({ to, subject, html, text, vars, templateId }) {
+    await refreshHostIntegrations(); // TeamLink Administration > Integrations, when it supplies this channel (at most once a minute)
     if (!this.configured()) {
       const ejs = emailjsReady();
       return NOT_CONFIGURED('email',
@@ -407,14 +409,18 @@ export const smsProvider = {
   channel: 'sms',
   /* Configured either by the environment (a generic HTTP gateway) or by the administrator
      (Administration -> Integrations: MSG91, Fast2SMS or Twilio). */
-  configured: () => !!(config.smsApiKey && (config.smsApiUrl || config.smsGateway)),
+  /* (2026-11-23) or by TeamLink Administration > Integrations while the portal's own SMS channel is not connected
+     (host-integrations.js: TeamLink's gateway sends each message with its own DLT templates). */
+  configured: () => !!(hostSmsActive() || (config.smsApiKey && (config.smsApiUrl || config.smsGateway))),
   async send({ to, text, purpose, vars }) {
+    await refreshHostIntegrations();
     if (!this.configured()) {
       return NOT_CONFIGURED('sms', 'SMS_API_KEY / SMS_API_URL are not set');
     }
     if (!to) return { status: 'skipped_no_address', provider: 'sms', error: 'no phone number' };
     const smsBlocked = blockedByAllowlist('sms', to);
     if (smsBlocked) return smsBlocked;
+    if (hostSmsActive()) return sendSmsViaHost({ to, text, purpose, vars });
 
     /*
      * The settings an Indian operator actually checks.
@@ -547,6 +553,7 @@ export const whatsappProvider = {
   channel: 'whatsapp',
   configured: () => !!(config.whatsappApiKey && config.whatsappPhoneId),
   async send({ to, text, purpose, vars, waTemplate, numberId, freeText }) {
+    await refreshHostIntegrations(); // TeamLink Administration > Integrations, when it supplies the primary number
     /* 0160: which WhatsApp number sends. No numberId (every system message) = the primary, i.e. the existing connection. */
     const cred = await credentialsFor(numberId);
     if (!cred || !cred.accessToken || !cred.phoneNumberId) {

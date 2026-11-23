@@ -13,6 +13,10 @@
  * takes the overlay off and the environment's own values (if any) apply again. Test uses the SAVED
  * settings directly, so a channel can be proven before it is connected.
  *
+ * TEAMLINK'S INTEGRATIONS (2026-11-23, host-integrations.js). A channel that is NOT connected here uses what TeamLink's administrator
+ * filled in under "TeamLink Administration > Integrations" (Email, WhatsApp, SMS) when the portal runs inside TeamLink; a channel
+ * connected here always wins. The page is told only that it is in use (usingTeamlink), never a value.
+ *
  * SECRETS never come back: a page is told "saved" and at most the last four characters of a long
  * one. Blank keeps the stored value, "-" clears it.
  */
@@ -22,6 +26,9 @@ import { badRequest, ApiError } from '../errors.js';
 import { sealSecrets, openSecrets, hintFor, secretKeyConfigured, SecretKeyMissing } from '../publishing/secrets.js';
 import { sendViaGateway, SMS_PROVIDERS } from './sms-gateways.js';
 import { resetSmtp, blockedByAllowlist } from './providers.js';
+import {
+  HOST_LABEL, hostValues, onHostValues, markOwnChannels, markInUse, channelInUse, hostRegistered,
+} from './host-integrations.js';
 
 const ENGINE = { userId: '', role: 'admin', profileId: null };
 
@@ -74,7 +81,7 @@ export const channelKey = (v) => {
 
 /* ---- the environment's own values, remembered so Disconnect can give them back ---- */
 const OVERLAY_KEYS = ['smtpHost', 'smtpPort', 'smtpSecure', 'smtpUser', 'smtpPass', 'emailFrom', 'emailFromName',
-  'smsApiKey', 'smsSenderId', 'whatsappApiKey', 'whatsappPhoneId'];
+  'smsApiKey', 'smsSenderId', 'whatsappApiKey', 'whatsappPhoneId', 'aiApiKey'];
 const EXTRA_KEYS = ['smtpEncryption', 'smsGateway', 'smsGatewaySid', 'smsTemplates', 'waTemplates', 'waLanguage', 'waNamespace', 'waBusinessId'];
 const BASELINE = Object.fromEntries(OVERLAY_KEYS.map((k) => [k, config[k]]));
 
@@ -142,12 +149,15 @@ export function viewOf(channel, row) {
     channel, label: def.label, secretField: def.secret, secretLabel: def.secretLabel,
     connected, status: connected ? 'Connected' : 'Not Connected',
     /* Live: the channel contacts the real provider with what was entered. Demo: it does not (nothing connected here). */
-    mode: connected ? 'Live' : 'Demo',
+    mode: connected || channelInUse(channel) ? 'Live' : 'Demo',
     summary: summaryOf(channel, cfg),
     config: cfg,
     secrets: { [def.secret]: { saved, hint: hints[def.secret] == null ? null : hints[def.secret] } },
     secretsReadable: readable,
-    usingEnvironment: !connected && envConfigured()[channel],
+    /* TeamLink Administration > Integrations supplies this channel (the portal has not connected its own). No value is shown. */
+    usingTeamlink: !connected && channelInUse(channel),
+    usingTeamlinkLabel: !connected && channelInUse(channel) ? `Using ${HOST_LABEL}` : null,
+    usingEnvironment: !connected && !channelInUse(channel) && envConfigured()[channel],
     lastTest: row && row.last_tested_at
       ? { at: row.last_tested_at, ok: !!row.last_test_ok, message: row.last_test_message || '' } : null,
     updatedAt: row ? row.updated_at : null,
@@ -157,7 +167,11 @@ export function viewOf(channel, row) {
 export async function listChannels(session) {
   const rows = await withUser(session, async (c) => (await c.query(`select * from integration_channels`)).rows);
   const by = Object.fromEntries(rows.map((r) => [r.channel, r]));
-  return { secretKeyConfigured: secretKeyConfigured(), channels: Object.keys(DEFS).map((k) => viewOf(k, by[k] || null)) };
+  return {
+    secretKeyConfigured: secretKeyConfigured(),
+    channels: Object.keys(DEFS).map((k) => viewOf(k, by[k] || null)),
+    teamlink: { label: HOST_LABEL, available: hostRegistered(), ai: channelInUse('ai') },
+  };
 }
 
 async function logEvent(c, channel, event, detail, actor) {
@@ -229,10 +243,11 @@ export async function saveChannel(session, channel, body) {
     if (wantsConnect && (!cur || cur.status !== 'connected')) await logEvent(c, channel, 'connected', null, actor);
     else if (wantsConnect) await logEvent(c, channel, 'saved_and_reconnected', null, actor);
     const row = (await c.query(`select * from integration_channels where channel=$1`, [channel])).rows[0];
-    return viewOf(channel, row);
+    return row;
   });
   await loadChannelOverlay();
-  return out;
+  /* the view after the overlay, so it says which channels TeamLink's Integrations now supply */
+  return viewOf(channel, out || null);
 }
 
 export async function connectChannel(session, channel) {
@@ -246,23 +261,25 @@ export async function connectChannel(session, channel) {
     await c.query(`update integration_channels set status='connected', updated_by=$2, updated_at=now() where channel=$1`,
       [channel, session.userId || null]);
     await logEvent(c, channel, cur.status === 'connected' ? 'reconnected' : 'connected', null, session.userId || null);
-    return viewOf(channel, (await c.query(`select * from integration_channels where channel=$1`, [channel])).rows[0]);
+    return (await c.query(`select * from integration_channels where channel=$1`, [channel])).rows[0];
   });
   await loadChannelOverlay();
-  return out;
+  /* the view after the overlay, so it says which channels TeamLink's Integrations now supply */
+  return viewOf(channel, out || null);
 }
 
 export async function disconnectChannel(session, channel) {
   const out = await withUser(session, async (c) => {
     const cur = (await c.query(`select * from integration_channels where channel=$1`, [channel])).rows[0];
-    if (!cur) return viewOf(channel, null);
+    if (!cur) return null;
     await c.query(`update integration_channels set status='not_connected', updated_by=$2, updated_at=now() where channel=$1`,
       [channel, session.userId || null]);
     await logEvent(c, channel, 'disconnected', null, session.userId || null);
-    return viewOf(channel, (await c.query(`select * from integration_channels where channel=$1`, [channel])).rows[0]);
+    return (await c.query(`select * from integration_channels where channel=$1`, [channel])).rows[0];
   });
   await loadChannelOverlay();
-  return out;
+  /* the view after the overlay, so it says which channels TeamLink's Integrations now supply */
+  return viewOf(channel, out || null);
 }
 
 /* ================================================================== *
@@ -375,16 +392,61 @@ export async function loadChannelOverlay() {
     console.error('[channels] the connected channels could not be read:', err.message);
     return false;
   }
-  /* back to the environment's own values, then lay each connected channel over them */
+  /* which channels the administrator connected HERE (and whose secret this server can read) - those always win */
+  const ready = [];
+  for (const row of rows) {
+    if (!DEFS[row.channel]) continue;
+    const secrets = openSecrets(row.secrets_enc);
+    if (!secrets || !secrets[DEFS[row.channel].secret]) continue;  // unreadable: as if not connected
+    ready.push({ channel: row.channel, cfg: clean(row.channel, row.config), secrets });
+  }
+  lastReady = ready;
+  dbRead = true;
+  applyOverlay();
+  return true;
+}
+
+/* the connected channels last read, so a change of TeamLink's values re-applies without a database read */
+let lastReady = [];
+let dbRead = false;
+
+function applyOverlay() {
+  const ready = lastReady;
+  const own = Object.fromEntries(Object.keys(DEFS).map((k) => [k, ready.some((r) => r.channel === k)]));
+  markOwnChannels(own);
+
+  /* back to the environment's own values */
   Object.assign(config, BASELINE);
   for (const k of EXTRA_KEYS) delete config[k];
 
-  for (const row of rows) {
-    const channel = row.channel;
-    if (!DEFS[channel]) continue;
-    const cfg = clean(channel, row.config);
-    const secrets = openSecrets(row.secrets_enc);
-    if (!secrets || !secrets[DEFS[channel].secret]) continue;       // unreadable: stay on the environment
+  /* then TeamLink Administration > Integrations, for each channel NOT connected here */
+  const host = hostValues();
+  const using = { email: false, sms: false, whatsapp: false, ai: false };
+  if (!own.email && host.email) {
+    const e = host.email;
+    Object.assign(config, {
+      smtpHost: e.host, smtpPort: e.port, smtpSecure: e.encryption === 'SSL', smtpEncryption: e.encryption,
+      smtpUser: e.user, smtpPass: e.pass, emailFrom: e.fromAddress, emailFromName: e.fromName || '',
+    });
+    using.email = true;
+  }
+  if (!own.whatsapp && host.whatsapp) {
+    const w = host.whatsapp;
+    Object.assign(config, {
+      whatsappApiKey: w.accessToken, whatsappPhoneId: w.phoneNumberId, waBusinessId: w.businessId,
+      waNamespace: w.namespace, waLanguage: w.language || 'en',
+      waTemplates: { agreement: w.templateAgreement, otp: w.templateOtp, bulk: w.templateBulk },
+    });
+    using.whatsapp = true;
+  }
+  /* SMS goes to TeamLink's gateway message by message (providers.js smsProvider -> host-integrations sendSmsViaHost) */
+  if (!own.sms && host.sms && host.sms.relay) using.sms = true;
+  /* the AI key only when the portal has none of its own */
+  if (!BASELINE.aiApiKey && host.ai && host.ai.apiKey) { config.aiApiKey = host.ai.apiKey; using.ai = true; }
+  markInUse(using);
+
+  /* and the channels connected here on top */
+  for (const { channel, cfg, secrets } of ready) {
     if (channel === 'email') {
       Object.assign(config, {
         smtpHost: cfg.host, smtpPort: Number(cfg.port), smtpSecure: (cfg.encryption || 'SSL') === 'SSL',
@@ -405,5 +467,14 @@ export async function loadChannelOverlay() {
     }
   }
   resetSmtp();
-  return true;
+  forgetPrimaryWhatsapp();
 }
+
+/* the primary WhatsApp number's credentials are cached for a few seconds (whatsapp/numbers.js) */
+function forgetPrimaryWhatsapp() {
+  import('../whatsapp/numbers.js').then((m) => { if (m.forgetNumberCredentials) m.forgetNumberCredentials(); }).catch(() => {});
+}
+
+/* TeamLink's values changed (or went away): lay the channels again */
+/* (before the first read of this table nothing is known about the portal's own channels, so that read comes first) */
+onHostValues(() => { if (dbRead) applyOverlay(); else loadChannelOverlay().catch(() => {}); });

@@ -147,10 +147,13 @@
     var b = S.busy[k], res = S.result[k];
     var sub = c.connected
       ? 'Using the settings saved here.'
+      : c.usingTeamlink
+        ? (c.usingTeamlinkLabel || 'Using TeamLink Administration > Integrations') + '. Connect here only if the portal should use different settings.'
       : (c.usingEnvironment ? 'Not connected here. Using the server\'s own settings (environment) until you connect.' : 'Not connected. Messages on this channel are not sent.');
     return '<div class="tlcc-card" id="tlccCard_' + k + '">'
       + '<div class="tlcc-top"><span class="tlcc-ico" aria-hidden="true">' + d.icon + '</span><span class="tlcc-name">' + h(d.title) + '</span>'
       + '<span class="tlcc-badges"><span class="tlcc-b ' + (c.connected ? 'on' : 'off') + '">' + (c.connected ? 'Connected' : 'Not Connected') + '</span>'
+      + (c.usingTeamlink ? '<span class="tlcc-b on" title="' + h(c.usingTeamlinkLabel || 'Using TeamLink Administration > Integrations') + '">TeamLink</span>' : '')
       + '<span class="tlcc-b ' + (c.mode === 'Live' ? 'live' : 'demo') + '">' + h(c.mode) + '</span></span></div>'
       + '<div class="tlcc-desc">' + h(d.desc) + '</div>'
       + '<div class="tlcc-sum">' + (c.summary ? h(c.summary) : '&nbsp;') + '</div>'
