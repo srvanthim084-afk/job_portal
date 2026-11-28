@@ -38,7 +38,7 @@
     var done = false;
     var finish = function (list) { if (done) return; done = true; cb(list); };
     try {
-      window.TL.api.get('/candidates/import/jobs').then(function (r) {
+      window.TL.api.get('/candidates/import/jobs?all=1').then(function (r) {
         var seen = {};
         base.forEach(function (j) { seen[j.id] = 1; });
         var extra = ((r && r.jobs) || []).filter(function (j) { return j && j.status === 'open' && !seen[j.id]; })
@@ -48,11 +48,30 @@
     } catch (e) { finish(base); }
   }
 
+  var LIST = [];
+  function label(j) { return String(j.title || '') + (j.location ? ' — ' + j.location : ''); }
+  function optionsHtml(list) {
+    return list.map(function (j) { return '<option value="' + h(j.id) + '">' + h(label(j)) + '</option>'; }).join('');
+  }
+  /* the roles whose title / place contain every word typed, in any order */
+  window.tlSendAtsFind = function (text) {
+    var sel = document.getElementById('tlsaJob');
+    if (!sel) return;
+    var words = String(text || '').toLowerCase().split(/\s+/).filter(Boolean);
+    var hits = LIST.filter(function (j) { var l = label(j).toLowerCase(); return words.every(function (w) { return l.indexOf(w) >= 0; }); });
+    var chosen = sel.value;
+    sel.innerHTML = optionsHtml(hits);
+    if (hits.some(function (j) { return j.id === chosen; })) sel.value = chosen;
+    else if (hits.length === 1) sel.value = hits[0].id;
+    var n = document.getElementById('tlsaCount');
+    if (n) n.textContent = hits.length ? hits.length + ' of ' + LIST.length + ' open job roles' : 'No open job role matches "' + text + '"';
+  };
+
   window.tlSendAts = function (ids) {
     IDS = (ids || []).filter(Boolean);
     if (!IDS.length) { say('Select at least one candidate first', '⚠️'); return; }
     if (typeof window.fcrModal !== 'function') return;
-    loadAllJobs(function (list) { openSendModal(list); });
+    loadAllJobs(function (list) { LIST = list; openSendModal(list); });
   };
 
   function openSendModal(list) {
@@ -64,11 +83,12 @@
       +   (n === 1 ? 'This candidate' : n + ' candidates') + ' will be put into the job\'s hiring pipeline at <b>Shortlisted</b>. '
       +   'Anyone already further along for this job is left where they are; nobody is duplicated.</p>'
       + (list.length
-        ? '<label style="display:block;font-size:12px;font-weight:700;margin:0 0 4px" for="tlsaJob">Job</label>'
-          + '<select id="tlsaJob" style="width:100%;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit">'
-          + '<option value="">Select a job…</option>'
-          + list.map(function (j) { return '<option value="' + h(j.id) + '">' + h(j.title) + (j.location ? ' — ' + h(j.location) : '') + '</option>'; }).join('')
-          + '</select>'
+        ? '<label style="display:block;font-size:12px;font-weight:700;margin:0 0 4px" for="tlsaFind">Job</label>'
+          + '<input id="tlsaFind" type="search" autocomplete="off" placeholder="Search: role, client, code, location, department…" oninput="tlSendAtsFind(this.value)" '
+          + 'style="width:100%;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit;margin-bottom:6px">'
+          + '<select id="tlsaJob" size="8" style="width:100%;border:1px solid var(--line);border-radius:8px;padding:4px;font:inherit">'
+          + optionsHtml(list)
+          + '</select><div id="tlsaCount" style="font-size:12px;color:var(--text-soft);margin-top:4px">' + list.length + ' open job roles</div>'
           + '<label style="display:flex;gap:8px;align-items:flex-start;margin:12px 0 0;font-size:13px">'
           + '<input type="checkbox" id="tlsaNotify" style="margin-top:3px"> <span>Let the candidates know <span style="color:var(--text-soft)">'
           + '(one “your application is now Shortlisted” message each, on their email / SMS / WhatsApp)</span></span></label>'
