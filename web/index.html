@@ -29269,7 +29269,7 @@ table.data td .tl-af b{white-space:normal}
 
   function st(){
     STATE.talentPool = STATE.talentPool || {
-      q:'', skills:'', location:'', noticePeriod:'', exp:'', status:'', jobId:'', contacted:'', resumeScore:'', overallScore:'', ats:'',
+      q:'', skills:'', college:'', location:'', noticePeriod:'', exp:'', status:'', jobId:'', contacted:'', resumeScore:'', overallScore:'', ats:'',
       /* Kept for the reset below; each maps to a server parameter. */
       offset:0, rows:[], total:0, apps:[], calls:{}, loading:false, picked:{}, loadedOnce:false,
     };
@@ -29317,9 +29317,22 @@ table.data td .tl-af b{white-space:normal}
     tpLoad();
   };
 
+  /* the college names that match what is typed, offered in the box */
+  var collegeTimer = null;
+  window.tpCollegeSuggest = function(v){
+    clearTimeout(collegeTimer);
+    collegeTimer = setTimeout(function(){
+      TL.api.get('/candidates/colleges?q=' + encodeURIComponent(String(v||'').trim())).then(function(r){
+        var dl = document.getElementById('tpColleges');
+        if(!dl) return;
+        dl.innerHTML = (r.colleges||[]).map(function(c){ return '<option value="'+E(c.name)+'">'+c.n+' candidate'+(c.n===1?'':'s')+'</option>'; }).join('');
+      }, function(){ /* the box still searches what is typed */ });
+    }, 300);
+  };
+
   window.tpClear = function(){
     var s = st();
-    ['q','skills','location','noticePeriod','exp','status','jobId','contacted','applied','stage',
+    ['q','skills','college','location','noticePeriod','exp','status','jobId','contacted','applied','stage',
      'resumeScore','overallScore','ats','addedFrom','addedTo','appliedFrom','appliedTo']
       .forEach(function(k){ s[k]=''; });
     if(typeof tlLocState==='function'){ var tl=tlLocState('tpLoc'); tl.tags=[]; tl.km=''; tl.q=''; }
@@ -29336,7 +29349,7 @@ table.data td .tl-af b{white-space:normal}
 
   function anyFilter(){
     var s = st();
-    return !!(s.q||s.skills||s.location||s.noticePeriod||s.exp||s.status||s.jobId||s.contacted
+    return !!(s.q||s.skills||s.college||s.location||s.noticePeriod||s.exp||s.status||s.jobId||s.contacted
       ||s.applied||s.stage||s.resumeScore||s.overallScore||s.ats||s.addedFrom||s.appliedFrom);
   }
 
@@ -29377,6 +29390,7 @@ table.data td .tl-af b{white-space:normal}
     var p = ['limit='+PAGE, 'offset='+s.offset];
     if(s.q) p.push('q='+encodeURIComponent(s.q));
     if(s.skills) p.push('skills='+encodeURIComponent(s.skills));
+    if(s.college) p.push('college='+encodeURIComponent(s.college));
     if(s.location) p.push('location='+encodeURIComponent(s.location));
     if(s.location && typeof window.tlPlaceIdsFor==='function'){
       var pids=tlPlaceIdsFor('tpLoc');
@@ -29732,10 +29746,12 @@ table.data td .tl-af b{white-space:normal}
       + '</div><div class="row">'
       /* A STABLE id, so tpPaint can put the cursor back after a rebuild.
          Without one there is nothing to identify the new element by. */
-      + fld('q','Search','wide','<input id="tpf_q" value="'+E(s.q)+'" placeholder="Name, phone, email, company…" '
+      + fld('q','Search','wide','<input id="tpf_q" value="'+E(s.q)+'" placeholder="Name, phone, email, company, college…" '
           + 'autocomplete="off" oninput="tpSet(\'q\',this.value,true)">')
       + fld('skills','Skills','','<input id="tpf_skills" value="'+E(s.skills)+'" placeholder="e.g. Java, Spring" '
           + 'autocomplete="off" oninput="tpSet(\'skills\',this.value,true)">')
+      + fld('college','College / University','','<input id="tpf_college" value="'+E(s.college||'')+'" placeholder="e.g. Osmania University" list="tpColleges" '
+          + 'autocomplete="off" oninput="tpCollegeSuggest(this.value); tpSet(\'college\',this.value,true)"><datalist id="tpColleges"></datalist>')
       /* The shared Location selector (State -> District -> Mandal ->
          Village, Near by), not a free-text box: a district now means the
          people in its towns too. teamlink-place-tree.js reads it back. */

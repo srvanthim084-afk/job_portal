@@ -59,6 +59,16 @@ export default function candidateRoutes() {
    * the rows again underneath, so a recruiter cannot reach a private
    * profile outside their own pipeline even if this handler were wrong.
    */
+  /** GET /api/candidates/colleges?q= - college / university names on candidates' education rows (most common first): the filter's suggestions. */
+  r.get('/candidates/colleges', requireAuth(), requireRole('recruiter', 'admin', 'client'), wrap(async (req, res) => {
+    const term = String(req.query.q || '').trim().slice(0, 80).replace(/[\\%_]/g, '\\$&');
+    const rows = await withUser(req.session, async (c) => (await c.query(
+      `select min(btrim(institution)) as name, count(distinct candidate_id)::int as n from candidate_education
+        where coalesce(btrim(institution), '') <> '' and institution ilike $1
+        group by lower(btrim(institution)) order by n desc, 1 limit 30`, [`%${term}%`])).rows);
+    res.json({ colleges: rows });
+  }));
+
   r.get('/candidates', requireAuth(), requireRole('recruiter', 'admin', 'client'),
     wrap(async (req, res) => {
       const q = req.query;
@@ -164,7 +174,11 @@ export default function candidateRoutes() {
 
           push(`(name ilike $${i} or title ilike $${i} or current_company ilike $${i}
                  or education ilike $${i} or summary ilike $${i} or email ilike $${i}
-                 or alt_email ilike $${i}${phoneFrag})`);
+                 or alt_email ilike $${i}
+                 /* the college / university and degree of every education row (a resume import writes rows, not the one-line column) */
+                 or exists (select 1 from candidate_education ce where ce.candidate_id = candidates.id
+                             and (ce.institution ilike $${i} or ce.qualification ilike $${i} or ce.specialization ilike $${i}))
+                 ${phoneFrag})`);
         }
         if (skills.length) {
           /*
@@ -216,6 +230,17 @@ export default function candidateRoutes() {
         }
         if (notice.length)    { params.push(notice);    push(`notice_period = any($${params.length})`); }
         if (employment.length){ params.push(employment);push(`candidate_type = any($${params.length})`); }
+        /*
+         * COLLEGE / UNIVERSITY (?college=Osmania). Everybody who studied there: the education rows, the one-line education column,
+         * and the resume's own text (older imports kept no rows). Several names, comma separated, mean any of them.
+         */
+        const colleges = list(q.college);
+        if (colleges.length) {
+          params.push(colleges.map((c) => `%${String(c).replace(/[\\%_]/g, '\\$&')}%`));
+          const k = params.length;
+          push(`(exists (select 1 from candidate_education ce where ce.candidate_id = candidates.id and ce.institution ilike any($${k}::text[]))
+                 or education ilike any($${k}::text[]) or resume_text ilike any($${k}::text[]))`);
+        }
         if (education.length) {
           params.push(education.map((e) => `%${e}%`));
           push(`education ilike any($${params.length}::text[])`);
