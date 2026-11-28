@@ -41,15 +41,20 @@
       window.TL.api.get('/candidates/import/jobs?all=1').then(function (r) {
         var seen = {};
         base.forEach(function (j) { seen[j.id] = 1; });
-        var extra = ((r && r.jobs) || []).filter(function (j) { return j && j.status === 'open' && !seen[j.id]; })
-          .map(function (j) { return { id: j.id, title: j.title, location: j.location }; });
+        /* open AND closed requirements are listed; a closed one is marked, and the ATS takes nobody for it */
+        var extra = ((r && r.jobs) || []).filter(function (j) { return j && !seen[j.id]; })
+          .map(function (j) { return { id: j.id, title: j.title, location: j.location, closed: j.status !== 'open' }; });
         finish(base.concat(extra).sort(function (a, b) { return String(a.title).localeCompare(String(b.title)); }));
       }, function () { finish(base); });
     } catch (e) { finish(base); }
   }
 
   var LIST = [];
-  function label(j) { return String(j.title || '') + (j.location ? ' — ' + j.location : ''); }
+  function label(j) { return String(j.title || '') + (j.location ? ' — ' + j.location : '') + (j.closed ? ' (closed)' : ''); }
+  function countWords(list) {
+    var c = list.filter(function (j) { return j.closed; }).length;
+    return (list.length - c) + ' open, ' + c + ' closed';
+  }
   function optionsHtml(list) {
     return list.map(function (j) { return '<option value="' + h(j.id) + '">' + h(label(j)) + '</option>'; }).join('');
   }
@@ -64,7 +69,22 @@
     if (hits.some(function (j) { return j.id === chosen; })) sel.value = chosen;
     else if (hits.length === 1) sel.value = hits[0].id;
     var n = document.getElementById('tlsaCount');
-    if (n) n.textContent = hits.length ? hits.length + ' of ' + LIST.length + ' open job roles' : 'No open job role matches "' + text + '"';
+    if (n) n.textContent = hits.length ? hits.length + ' of ' + LIST.length + ' job roles · ' + countWords(hits) : 'No job role matches "' + text + '"';
+  };
+
+  /* the keyboard in the search box: up / down move through the list, Enter chooses the first match when nothing is chosen yet */
+  window.tlSendAtsKey = function (ev) {
+    var sel = document.getElementById('tlsaJob');
+    if (!sel || !sel.options.length) return;
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+      ev.preventDefault();
+      var i = sel.selectedIndex + (ev.key === 'ArrowDown' ? 1 : -1);
+      sel.selectedIndex = Math.max(0, Math.min(sel.options.length - 1, i));
+    } else if (ev.key === 'Enter') {
+      ev.preventDefault();
+      if (sel.selectedIndex < 0) sel.selectedIndex = 0;
+      else window.tlSendAtsGo();
+    }
   };
 
   window.tlSendAts = function (ids) {
@@ -84,11 +104,11 @@
       +   'Anyone already further along for this job is left where they are; nobody is duplicated.</p>'
       + (list.length
         ? '<label style="display:block;font-size:12px;font-weight:700;margin:0 0 4px" for="tlsaFind">Job</label>'
-          + '<input id="tlsaFind" type="search" autocomplete="off" placeholder="Search: role, client, code, location, department…" oninput="tlSendAtsFind(this.value)" '
+          + '<input id="tlsaFind" type="search" autocomplete="off" placeholder="Search: role, client, code, location, department…" oninput="tlSendAtsFind(this.value)" onkeydown="tlSendAtsKey(event)" '
           + 'style="width:100%;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit;margin-bottom:6px">'
           + '<select id="tlsaJob" size="8" style="width:100%;border:1px solid var(--line);border-radius:8px;padding:4px;font:inherit">'
           + optionsHtml(list)
-          + '</select><div id="tlsaCount" style="font-size:12px;color:var(--text-soft);margin-top:4px">' + list.length + ' open job roles</div>'
+          + '</select><div id="tlsaCount" style="font-size:12px;color:var(--text-soft);margin-top:4px">' + countWords(list) + '</div>'
           + '<label style="display:flex;gap:8px;align-items:flex-start;margin:12px 0 0;font-size:13px">'
           + '<input type="checkbox" id="tlsaNotify" style="margin-top:3px"> <span>Let the candidates know <span style="color:var(--text-soft)">'
           + '(one “your application is now Shortlisted” message each, on their email / SMS / WhatsApp)</span></span></label>'
@@ -105,6 +125,10 @@
     var err = document.getElementById('tlsaErr');
     var btn = document.getElementById('tlsaGo');
     if (!sel || !sel.value) { if (err) err.textContent = 'Choose the job first.'; return; }
+    if (LIST.some(function (j) { return j.id === sel.value && j.closed; })) {
+      if (err) err.textContent = 'That requirement is closed in the ATS, so nobody can be added to it. Reopen it in the ATS first, or choose an open one.';
+      return;
+    }
     var notify = !!(document.getElementById('tlsaNotify') || {}).checked;
     if (btn) { btn.disabled = true; btn.textContent = 'Sending…'; }
     if (err) err.textContent = '';
