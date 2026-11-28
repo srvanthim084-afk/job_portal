@@ -30799,6 +30799,8 @@ table.data td .tl-af b{white-space:normal}
           + 'style="display:block;width:100%;margin-top:3px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font:13px system-ui;font-weight:400;color:var(--text)"></label>';
       };
       var gender = String(c.gender||'');
+      window.__tpeStart = null;   /* what the boxes held when the form opened: only a changed box is sent */
+      setTimeout(function(){ window.__tpeStart = tpeValues(); }, 0);
       fcrModal('<div class="fcr-jd-head"><h3>Edit profile · '+E(c.name||'')+'</h3>'
         + '<button class="fcr-jd-x" onclick="fcrCloseModal()">✕</button></div>'
         + '<div style="padding:4px 2px;max-height:68vh;overflow:auto">'
@@ -30829,26 +30831,57 @@ table.data td .tl-af b{white-space:normal}
     }, function(e){ tpToastMsg('That profile could not be opened: '+(e&&e.message||'unknown error'), '⚠️'); });
   };
 
-  window.tpEditSave = function(id){
-    var v = function(k){ var el = document.getElementById('tpe_'+k); return el ? String(el.value||'').trim() : ''; };
-    var body = {};
-    ['name','phone','title','currentCompany','location','preferredLocation','noticePeriod','ctc','education','summary','gender'].forEach(function(k){
-      body[k] = v(k);   /* an emptied box clears the value (the name must stay 2+ letters, checked below) */
+  var TPE_TEXT = ['name','phone','title','currentCompany','location','preferredLocation','noticePeriod','ctc','education','summary','gender'];
+  var TPE_LABEL = { name:'Name', phone:'Phone', title:'Current title', currentCompany:'Current company', location:'Current location',
+    preferredLocation:'Preferred location', noticePeriod:'Notice period', ctc:'Current salary', expectedCtc:'Expected salary',
+    expYears:'Experience (years)', education:'Education', skills:'Skills', summary:'Summary', gender:'Gender' };
+  function tpeValues(){
+    var out = {};
+    TPE_TEXT.concat(['expYears','expectedCtc','skills']).forEach(function(k){
+      var el = document.getElementById('tpe_'+k); out[k] = el ? String(el.value||'').trim() : '';
     });
-    if(v('expYears') !== '') body.expYears = Number(v('expYears'));
-    if(v('expectedCtc') !== '') body.expectedCtc = Number(v('expectedCtc'));
-    body.skills = v('skills').split(/[;,]/).map(function(x){ return x.trim(); }).filter(Boolean).slice(0, 100);
+    return out;
+  }
+  /* red border on each refused box and one line per problem, instead of "check the highlighted fields" with nothing highlighted */
+  function tpeShowFields(details){
+    var lines = []; var first = null;
+    Object.keys(details||{}).forEach(function(path){
+      var k = String(path).split('.')[0];
+      var el = document.getElementById('tpe_'+k);
+      if(el){ el.style.border = '2px solid #b42318'; el.setAttribute('aria-invalid','true'); if(!first) first = el; }
+      lines.push((TPE_LABEL[k] || path) + ': ' + details[path]);
+    });
+    if(first){ try{ first.scrollIntoView({ block:'center' }); first.focus(); }catch(e){} }
+    return lines.join(' | ');
+  }
+
+  window.tpEditSave = function(id){
+    var now = tpeValues();
+    var start = window.__tpeStart || {};
+    var changed = function(k){ return !window.__tpeStart || now[k] !== start[k]; };
+    var v = function(k){ return now[k] || ''; };
+    var body = {};
+    TPE_TEXT.forEach(function(k){
+      var el = document.getElementById('tpe_'+k);
+      if(el){ el.style.border = '1px solid var(--line)'; el.removeAttribute('aria-invalid'); }
+      if(changed(k)) body[k] = v(k);   /* an emptied box clears the value (the name must stay 2+ letters, checked below) */
+    });
+    if(changed('expYears') && v('expYears') !== '') body.expYears = Number(v('expYears'));
+    if(changed('expectedCtc') && v('expectedCtc') !== '') body.expectedCtc = Number(v('expectedCtc'));
+    if(changed('skills')) body.skills = v('skills').split(/[;,]/).map(function(x){ return x.trim(); }).filter(Boolean).slice(0, 100);
     var err = document.getElementById('tpe_err'); var btn = document.getElementById('tpe_save');
     var show = function(m){ if(err){ err.textContent = m; err.style.display = 'block'; } if(btn){ btn.disabled = false; btn.textContent = 'Save changes'; } };
     if(body.name !== undefined && body.name.length < 2) return show('The name needs at least 2 letters.');
     if(body.expYears !== undefined && !(body.expYears >= 0 && body.expYears <= 60)) return show('Experience must be between 0 and 60 years.');
+    if(!Object.keys(body).length){ fcrCloseModal(); tpToastMsg('Nothing was changed.', 'ℹ️'); return; }
     if(btn){ btn.disabled = true; btn.textContent = 'Saving…'; }
     TL.api.put('/candidates/'+encodeURIComponent(id), body).then(function(){
       fcrCloseModal();
       tpToastMsg('Profile saved', '✅');
       tpLoad();
     }, function(e){
-      show((e && (e.message || (e.error && e.error.message))) || 'That did not save. Please check the values and try again.');
+      var which = e && e.details ? tpeShowFields(e.details) : '';
+      show(which || (e && (e.message || (e.error && e.error.message))) || 'That did not save. Please check the values and try again.');
     });
   };
 

@@ -1790,7 +1790,7 @@ export default function candidateRoutes() {
       location: z.string().trim().max(120).optional(),
       title: z.string().trim().max(160).optional(),
       summary: z.string().max(8000).optional(),
-      education: z.string().max(400).optional(),
+      education: z.string().max(4000).optional(),
       exp: z.string().max(40).optional(),
       expYears: z.number().min(0).max(60).optional(),
       ctc: z.string().max(40).optional(),
