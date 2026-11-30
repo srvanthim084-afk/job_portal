@@ -38,13 +38,13 @@
     var done = false;
     var finish = function (list) { if (done) return; done = true; cb(list); };
     try {
-      window.TL.api.get('/candidates/import/jobs?all=1').then(function (r) {
-        var seen = {};
-        base.forEach(function (j) { seen[j.id] = 1; });
-        /* open AND closed requirements are listed; a closed one is marked, and the ATS takes nobody for it */
-        var extra = ((r && r.jobs) || []).filter(function (j) { return j && !seen[j.id]; })
+      /* the requirements of the person's own department (the server decides; admin: all), open AND closed. Open ones first, closed ones
+         underneath and marked; the ATS takes nobody for a closed one */
+      window.TL.api.get('/candidates/import/jobs').then(function (r) {
+        var mine = ((r && r.jobs) || []).filter(Boolean)
           .map(function (j) { return { id: j.id, title: j.title, location: j.location, closed: j.status !== 'open' }; });
-        finish(base.concat(extra).sort(function (a, b) { return String(a.title).localeCompare(String(b.title)); }));
+        mine.sort(function (a, b) { return (a.closed ? 1 : 0) - (b.closed ? 1 : 0) || String(a.title).localeCompare(String(b.title)); });
+        finish(mine.length ? mine : base);
       }, function () { finish(base); });
     } catch (e) { finish(base); }
   }
