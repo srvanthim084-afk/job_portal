@@ -87,11 +87,18 @@
     }
   };
 
-  window.tlSendAts = function (ids) {
+  var PRE = '';
+  window.tlSendAts = function (ids, opts) {
     IDS = (ids || []).filter(Boolean);
+    PRE = (opts && opts.jobId) || '';
     if (!IDS.length) { say('Select at least one candidate first', '⚠️'); return; }
     if (typeof window.fcrModal !== 'function') return;
-    loadAllJobs(function (list) { LIST = list; openSendModal(list); });
+    loadAllJobs(function (list) {
+      LIST = list;
+      openSendModal(list);
+      var sel = document.getElementById('tlsaJob');
+      if (sel && PRE && list.some(function (j) { return j.id === PRE; })) sel.value = PRE;
+    });
   };
 
   function openSendModal(list) {
@@ -170,6 +177,19 @@
   var APP_IDS = [];
 
   window.tlSendAtsApps = function (ids) {
+    var wanted = (ids || []).filter(Boolean);
+    var apps = ((window.DATA && window.DATA.applications) || []).filter(function (a) { return a && wanted.indexOf(a.id) >= 0; });
+    var cands = [], jobsOf = [];
+    apps.forEach(function (a) {
+      if (a.candidateId && cands.indexOf(a.candidateId) < 0) cands.push(a.candidateId);
+      if (a.jobId && jobsOf.indexOf(a.jobId) < 0) jobsOf.push(a.jobId);
+    });
+    if (!cands.length) { window.tlSendAtsAppsDirect(ids); return; }   // nothing to ask about: the old box
+    window.tlSendAts(cands, { jobId: jobsOf.length === 1 ? jobsOf[0] : '' });
+  };
+
+  /* the earlier box: the applications as they are, to Shortlisted, with no question about the requirement */
+  window.tlSendAtsAppsDirect = function (ids) {
     APP_IDS = (ids || []).filter(Boolean);
     if (!APP_IDS.length) { say('Tick at least one application first', '☑️'); return; }
     if (typeof window.fcrModal !== 'function') return;
