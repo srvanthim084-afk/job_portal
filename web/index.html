@@ -12486,9 +12486,12 @@ a.rec-nav-link{text-decoration:none}
     if(!team.length) return '';
     const names=(d.joined&&d.joined.people)||[];
     return `<div class="panel" style="margin-bottom:16px"><div class="panel-head"><div><h2>Recruiters' data</h2><div class="desc">Imported, sent to ATS and joined${d.joined?' in '+esc(d.joined.label||''):''}, by person</div></div></div>
-      <div class="panel-body">${(function(){const sum=k=>team.reduce((t,p)=>t+(Number(p[k])||0),0), n=v=>v.toLocaleString('en-IN');
-        return `<div class="stat-row" style="margin-bottom:14px">${[['Files','files'],['Rows imported','rows'],['New','created'],['Already there','merged'],['Skipped','skipped'],['Shine mail','shine'],['Naukri mail','naukri']].map(([l,k])=>statTile(l,n(sum(k)),'','',{})).join('')}</div>`;})()}<div class="tbl-wrap"><table class="data"><thead><tr><th>Name</th><th>Position</th><th>Department</th><th>Files</th><th>Rows</th><th>New</th><th>Already there</th><th>Skipped</th><th>Shine mail</th><th>Naukri mail</th><th>Sent to ATS</th><th>Joined</th></tr></thead>
-      <tbody>${team.map(p=>`<tr><td><b>${esc(p.name)}</b></td><td>${esc(p.position||'—')}</td><td>${esc(p.department||'—')}</td><td>${p.files}</td><td>${p.rows}</td><td>${p.created}</td><td>${p.merged}</td><td>${p.skipped}</td><td>${p.shine}</td><td>${p.naukri}</td><td>${p.sent}</td><td>${p.joined===null?'—':p.joined}</td></tr>`).join('')}</tbody></table></div>
+      <div class="panel-body">${d.mine?`<div style="display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-bottom:14px;padding:12px 14px;border:1px solid var(--border,#e5e7eb);border-radius:10px">
+        <div style="font-size:15px">Candidates you imported: <b style="font-size:22px">${Number(d.mine.people||0).toLocaleString('en-IN')}</b></div>
+        <div class="sub">Today: <b>${d.mine.todayNew}</b> added, <b>${d.mine.todayAlready}</b> already there</div>
+        <button class="btn btn-primary btn-sm" style="margin-left:auto" onclick="tpMine()">See them</button></div>`:''}${(function(){const sum=k=>team.reduce((t,p)=>t+(Number(p[k])||0),0), n=v=>v.toLocaleString('en-IN');
+        return `<div class="stat-row" style="margin-bottom:14px">${[['Files','files'],['Rows imported','rows'],['New','created'],['Already there','merged'],['Skipped','skipped'],['Shine mail','shine'],['Naukri mail','naukri']].map(([l,k])=>statTile(l,n(sum(k)),'','',{})).join('')}</div>`;})()}<div class="tbl-wrap"><table class="data"><thead><tr><th>Name</th><th>New</th><th>Already there</th><th>Skipped</th><th>Rows</th><th>Files</th><th>Position</th><th>Department</th><th>Shine mail</th><th>Naukri mail</th><th>Sent to ATS</th><th>Joined</th></tr></thead>
+      <tbody>${team.map(p=>`<tr><td><b>${esc(p.name)}</b></td><td>${p.created}</td><td>${p.merged}</td><td>${p.skipped}</td><td>${p.rows}</td><td>${p.files}</td><td>${esc(p.position||'—')}</td><td>${esc(p.department||'—')}</td><td>${p.shine}</td><td>${p.naukri}</td><td>${p.sent}</td><td>${p.joined===null?'—':p.joined}</td></tr>`).join('')}</tbody></table></div>
       ${names.length?`<details style="margin-top:10px"><summary style="cursor:pointer"><b>${names.length}</b> joined — see who</summary><div class="tbl-wrap"><table class="data"><thead><tr><th>Candidate</th><th>Job</th><th>Client</th><th>Joining date</th><th>Recruiter</th></tr></thead><tbody>${names.map(j=>`<tr><td><b>${esc(j.candidate||'')}</b></td><td>${esc(j.job||'')}</td><td>${esc(j.client||'')}</td><td>${esc(String(j.joiningDate||'').split('-').reverse().join('-'))}</td><td>${esc(j.recruiter||'—')}</td></tr>`).join('')}</tbody></table></div></details>`:''}
       </div></div>`;
   };
@@ -29394,10 +29397,17 @@ table.data td .tl-af b{white-space:normal}
     }, 300);
   };
 
+  window.tpMineOff = function(){ var s = st(); s.mine = ''; s.offset = 0; s.picked = {}; tpLoad(); };
+  window.tpMine = function(){
+    var s = st(); s.mine = '1'; s.offset = 0; s.picked = {};
+    if(typeof fcrCloseModal==='function' && document.querySelector('.iw-done')) fcrCloseModal();
+    navigate('/recruiter/talent-pool');
+    setTimeout(function(){ tpLoad(); }, 120);
+  };
   window.tpClear = function(){
     var s = st();
     ['q','skills','college','location','noticePeriod','exp','status','jobId','contacted','applied','stage',
-     'resumeScore','overallScore','ats','addedFrom','addedTo','appliedFrom','appliedTo']
+     'resumeScore','overallScore','ats','addedFrom','addedTo','appliedFrom','appliedTo','mine']
       .forEach(function(k){ s[k]=''; });
     if(typeof tlLocState==='function'){ var tl=tlLocState('tpLoc'); tl.tags=[]; tl.km=''; tl.q=''; }
     s.offset = 0; s.picked = {};
@@ -29472,7 +29482,8 @@ table.data td .tl-af b{white-space:normal}
     if(s.poolDept) p.push('poolDept='+encodeURIComponent(s.poolDept));
     /* 0153. The Talent Pool is the candidates an IMPORT brought in (files and Naukri / Shine mails). Everybody else,
        applied or not, is in Find Candidates. */
-    p.push('imported=true');
+    /* "My imports" shows everybody in my files, including people who were already here by another way */
+    if(s.mine) p.splice(p.length-1, 1, 'myImports=true');
     /* 0075. Several sources at once, and 'Unknown' is one of them - a
        candidate imported before anybody recorded a source is exactly who
        a recruiter tidying up the pool is looking for. */
@@ -29658,7 +29669,8 @@ table.data td .tl-af b{white-space:normal}
       }catch(e){ /* a select has no selection range */ }
     }
 
-    host.innerHTML = tpBody();
+    host.innerHTML = (st().mine ? '<div class="tlaf-chips" role="list" style="margin-bottom:10px"><span class="tlaf-chip" role="listitem">Candidates I imported'
+        + '<button type="button" aria-label="Show the whole Talent Pool" onclick="tpMineOff()">✕</button></span></div>' : '') + tpBody();
 
     if(!keep) return;
     var again = document.getElementById(keep.id);
@@ -30724,6 +30736,7 @@ table.data td .tl-af b{white-space:normal}
         }
         w.result = out.b;
         w.step = 4;
+        window.__rhTeam = null;
         iwPaint();
       }, function(){
         w.busy = false;
@@ -30760,6 +30773,7 @@ table.data td .tl-af b{white-space:normal}
       + (r.invited ? '<div style="font-size:12.5px;color:var(--text-soft);margin-top:10px">'
           + r.invited+' invitation'+(r.invited===1?'':'s')+' are being sent.</div>' : '')
       + '<div class="iw-bar"><div class="sp">'
+      + '<button class="btn btn-ghost" onclick="tpMine()">See the candidates I imported</button> '
       + '<button class="btn btn-primary" onclick="iwFinish()">View Talent Pool</button></div></div>';
   }
 

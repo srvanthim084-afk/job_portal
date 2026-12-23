@@ -415,6 +415,11 @@ export default function candidateRoutes() {
         if (String(q.imported || '').trim().toLowerCase() === 'true') {
           push('candidate_is_imported(candidates.id)');
         }
+        /* "My imports": everybody in this recruiter's own files, new or already here (0180) */
+        if (String(q.myImports || '').trim().toLowerCase() === 'true' && req.session.role === 'recruiter') {
+          params.push(req.session.profileId);
+          push(`candidates.id in (select my_imported_ids($${params.length}))`);
+        }
 
         /*
          * THE THREE THE TALENT POOL ASKS FOR.

@@ -45,4 +45,12 @@ test('an import by a Medical recruiter is Medical whatever was sent', async () =
   assert.equal((await q(`select pool_department as d from candidates where name = 'New Person'`))[0].d, 'Medical');
 });
 
+test('what a recruiter imported is theirs to see, new or already there (0180)', async () => {
+  // c_bde is the BDE's; once it is in the Medical recruiter's own file it shows to them
+  await q(`insert into candidate_imports (id, filename, format, total_rows, merged_count, recruiter_id) values ('imp_dp', 'x.csv', 'csv', 1, 1, 'r_med')`);
+  await q(`insert into candidate_merge_logs (candidate_id, import_id, matched_on, incoming, filled) values ('c_bde', 'imp_dp', 'email', '{}'::jsonb, '{}'::jsonb)`);
+  assert.ok((await q(`select my_imported_ids('r_med') as id`)).some((r) => r.id === 'c_bde'));
+  assert.ok((await q(`select pool_visible_ids('r_med') as id`)).some((r) => r.id === 'c_bde'));
+});
+
 test('shutdown', async () => { server.close(); setTimeout(() => process.exit(), 500); });
