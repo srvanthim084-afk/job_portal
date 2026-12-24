@@ -5404,14 +5404,14 @@ function pageRecruiterDash(section, params){
     <div id="tlDashSlot"></div>
     ${typeof tlHomeBody==='function'?tlHomeBody():''}
     <div class="stat-row stat-row-5">
-      ${statTile('Applications needing action', k.applicationsNeedingAction, '', '',
-        { unit:'unique applications', tip:kpiTip })}
-      ${statTile('Candidates to qualify', k.candidatesToQualify, '', '',
-        { unit:`candidates of ${k.totalCandidates}`, tip:kpiTip })}
-      ${statTile('Open roles', myJobs.length, '', '', { unit:'roles' })}
-      ${statTile('Active pipeline', k.activePipeline, '', '', { unit:'active applications' })}
-      ${statTile('Avg. AI match', k.avgMatch+'%', '', '',
-        { unit:`based on ${k.scoredCount} scored application${k.scoredCount===1?'':'s'}` })}
+      <div style="cursor:pointer" onclick="navigate('/recruiter/applications')">${statTile('Applications needing action', k.applicationsNeedingAction, '', '',
+        { unit:'unique applications', tip:kpiTip })}</div>
+      <div style="cursor:pointer" onclick="navigate('/recruiter/applications')">${statTile('Candidates to qualify', k.candidatesToQualify, '', '',
+        { unit:`candidates of ${k.totalCandidates}`, tip:kpiTip })}</div>
+      <div style="cursor:pointer" onclick="navigate('/recruiter/jobs')">${statTile('Open roles', myJobs.length, '', '', { unit:'roles' })}</div>
+      <div style="cursor:pointer" onclick="navigate('/recruiter/applications')">${statTile('Active pipeline', k.activePipeline, '', '', { unit:'active applications' })}</div>
+      <div style="cursor:pointer" onclick="navigate('/recruiter/applications')">${statTile('Avg. AI match', k.avgMatch+'%', '', '',
+        { unit:`based on ${k.scoredCount} scored application${k.scoredCount===1?'':'s'}` })}</div>
     </div>
     <div class="panel" style="margin-bottom:18px"><div class="panel-body req-note" style="background:var(--ai-100);color:var(--ai-600)">🧭 The AI Recruiter Copilot scans every job, application and conversation at ${esc(co.name)} and surfaces exactly what needs a human decision — everything else runs on AI Screening, AI Matching and the AI WhatsApp Agent automatically.</div></div>
     <div style="display:flex;flex-direction:column;gap:12px">
@@ -12491,8 +12491,8 @@ a.rec-nav-link{text-decoration:none}
         <div class="sub">Today: <b>${d.mine.todayNew}</b> added, <b>${d.mine.todayAlready}</b> already there</div>
         <button class="btn btn-primary btn-sm" style="margin-left:auto" onclick="tpMine()">See them</button>
         <button class="btn btn-ghost btn-sm" onclick="tpInterested()">Interested candidates</button></div>`:''}${(function(){const sum=k=>team.reduce((t,p)=>t+(Number(p[k])||0),0), n=v=>v.toLocaleString('en-IN');
-        return `<div class="stat-row" style="margin-bottom:14px">${[['Files','files'],['Rows imported','rows'],['New','created'],['Already there','merged'],['Skipped','skipped'],['Shine mail','shine'],['Naukri mail','naukri']].map(([l,k])=>statTile(l,n(sum(k)),'','',{})).join('')}</div>`;})()}<div class="tbl-wrap"><table class="data"><thead><tr><th>Name</th><th>New</th><th>Already there</th><th>Skipped</th><th>Rows</th><th>Files</th><th>Position</th><th>Department</th><th>Shine mail</th><th>Naukri mail</th><th>Sent to ATS</th><th>Joined</th></tr></thead>
-      <tbody>${team.map(p=>`<tr><td><b>${esc(p.name)}</b></td><td>${p.created}</td><td>${p.merged}</td><td>${p.skipped}</td><td>${p.rows}</td><td>${p.files}</td><td>${esc(p.position||'—')}</td><td>${esc(p.department||'—')}</td><td>${p.shine}</td><td>${p.naukri}</td><td>${p.sent}</td><td>${p.joined===null?'—':p.joined}</td></tr>`).join('')}</tbody></table></div>
+        return `<div class="stat-row" style="margin-bottom:14px">${[['Files','files','files'],['Rows imported','rows','files'],['New','created','new'],['Already there','merged','already'],['Skipped','skipped','skipped'],['Shine mail','shine','shine'],['Naukri mail','naukri','naukri']].map(([l,k,kind])=>`<div style="cursor:pointer" title="See the details" onclick="tlDetail('${kind}','','${l}')">${statTile(l,n(sum(k)),'','',{unit:'click to see'})}</div>`).join('')}</div>`;})()}<div class="tbl-wrap"><table class="data"><thead><tr><th>Name</th><th>New</th><th>Already there</th><th>Skipped</th><th>Rows</th><th>Files</th><th>Position</th><th>Department</th><th>Shine mail</th><th>Naukri mail</th><th>Sent to ATS</th><th>Joined</th></tr></thead>
+      <tbody>${team.map(p=>`<tr><td><b>${esc(p.name)}</b></td><td>${tlNum(p,'new','New',p.created)}</td><td>${tlNum(p,'already','Already there',p.merged)}</td><td>${tlNum(p,'skipped','Skipped',p.skipped)}</td><td>${tlNum(p,'files','Rows imported',p.rows)}</td><td>${tlNum(p,'files','Files',p.files)}</td><td>${esc(p.position||'—')}</td><td>${esc(p.department||'—')}</td><td>${tlNum(p,'shine','Shine mail',p.shine)}</td><td>${tlNum(p,'naukri','Naukri mail',p.naukri)}</td><td>${tlNum(p,'sent','Sent to ATS',p.sent)}</td><td>${p.joined===null?'—':p.joined}</td></tr>`).join('')}</tbody></table></div>
       ${names.length?`<details style="margin-top:10px"><summary style="cursor:pointer"><b>${names.length}</b> joined — see who</summary><div class="tbl-wrap"><table class="data"><thead><tr><th>Candidate</th><th>Job</th><th>Client</th><th>Joining date</th><th>Recruiter</th></tr></thead><tbody>${names.map(j=>`<tr><td><b>${esc(j.candidate||'')}</b></td><td>${esc(j.job||'')}</td><td>${esc(j.client||'')}</td><td>${esc(String(j.joiningDate||'').split('-').reverse().join('-'))}</td><td>${esc(j.recruiter||'—')}</td></tr>`).join('')}</tbody></table></div></details>`:''}
       </div></div>`;
   };
@@ -12587,6 +12587,20 @@ a.rec-nav-link{text-decoration:none}
         </ul></div></div>
     </div>`;
   }
+  window.tlNum=function(p,kind,label,v){
+    return Number(v)?`<a href="javascript:void(0)" onclick="tlDetail('${kind}','${esc(p.id)}','${label}')">${v}</a>`:v;
+  };
+  window.tlDetail=function(kind,person,label){
+    const show=body=>fcrModal(`<div style="padding:18px 20px"><div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><h3 style="margin:0">${esc(label)}</h3><span style="flex:1"></span><button class="btn btn-ghost btn-sm" onclick="fcrCloseModal()">Close</button></div>${body}</div>`);
+    const wide=()=>{ const b=document.querySelector('#fcrModalHost .fcr-modal'); if(b){ b.style.maxWidth='1000px'; b.style.width='94vw'; } };
+    show('<span class="sub">Loading…</span>'); wide();
+    TL.api.get('/teamlink/team-imports/detail?kind='+encodeURIComponent(kind)+'&person='+encodeURIComponent(person||'')).then(r=>{
+      const rows=r.rows||[], cols=rows.length?Object.keys(rows[0]):[];
+      show(rows.length?`<div class="sub" style="margin-bottom:8px">${Number(r.total).toLocaleString('en-IN')} in all${r.total>rows.length?` - the newest ${rows.length} are shown`:''}</div>
+        <div class="tbl-wrap" style="max-height:65vh;overflow:auto"><table class="data"><thead><tr>${cols.map(c=>`<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(x=>`<tr>${cols.map(c=>`<td>${esc(String(x[c]==null?'':x[c]))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+        :'<span class="sub">Nothing to show here.</span>'); wide();
+    },()=>{ show('<span class="sub">The details did not load. Close this and try again.</span>'); wide(); });
+  };
   /* AI Copilot shows the Home dashboard too (founder 2026-12-24: the recruiter's dashboard is in AI Copilot itself) */
   window.tlHomeBody=function(){
     const rec=DATA.recruiterById(STATE.session.id);
