@@ -6148,14 +6148,19 @@ function pageAdminDash(section){
   let content='';
 
   if(section==='users'){
+    const panel = window.tlTeamPanel ? window.tlTeamPanel({ id:'admin' }) : '';
+    const td = window.__rhTeam && window.__rhTeam.me==='admin' && window.__rhTeam.d;
+    const hr = td && td.present ? new Set((td.people||[]).map(p=>p.email)) : null;
+    const staff = hr ? DATA.recruiters.filter(r=>hr.has(String(r.email||'').toLowerCase())) : DATA.recruiters;
     const users = [
       { name:DATA.admin.name, email:DATA.admin.email, role:'Admin', company:'TeamLink Platform' },
-      ...DATA.recruiters.map(r=>({name:r.name,email:r.email,role:'Recruiter',company:DATA.companyById(r.companyId).name})),
+      ...staff.map(r=>({name:r.name,email:r.email,role:'Recruiter',company:DATA.companyById(r.companyId).name})),
       ...DATA.clients.map(c=>({name:c.name,email:c.email,role:'Client',company:DATA.companyById(c.companyId).name})),
     ];
     content = `
-    <div class="stat-row">${statTile('Total users', users.length)}${statTile('Recruiters', DATA.recruiters.length)}${statTile('Clients', DATA.clients.length)}${statTile('Admins', 1)}</div>
-    <div class="panel"><div class="panel-head"><h2>All platform users</h2></div><div class="panel-body pad0"><div class="tbl-wrap"><table class="data">
+    <div class="stat-row">${statTile('Total users', users.length)}${statTile(hr?'Present HRs':'Recruiters', staff.length)}${statTile('Clients', DATA.clients.length)}${statTile('Admins', 1)}</div>
+    ${panel}
+    <div class="panel"><div class="panel-head"><div><h2>All platform users</h2>${hr?'<div class="desc">HR staff as HRMS has them now. People who left are not listed; their imported candidates stay.</div>':''}</div></div><div class="panel-body pad0"><div class="tbl-wrap"><table class="data">
       <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Company</th><th>Status</th></tr></thead>
       <tbody>${users.map(u=>`<tr><td><div class="cell-person"><div class="avatar">${esc(initials(u.name))}</div><b>${esc(u.name)}</b></div></td><td style="font-size:12.5px">${esc(u.email)}</td><td><span class="badge badge-brand">${esc(u.role)}</span></td><td>${esc(u.company)}</td><td><span class="badge badge-ok">Active</span></td></tr>`).join('')}</tbody>
     </table></div></div></div>`;
@@ -12481,7 +12486,7 @@ a.rec-nav-link{text-decoration:none}
     if((!ti||ti.me!==rec.id||Date.now()-ti.at>60000)&&!window.__rhTeamBusy&&window.TL&&TL.api){
       window.__rhTeamBusy=true;
       TL.api.get('/teamlink/team-imports?from='+f.from+'&to='+f.to).then(r=>{ window.__rhTeam={at:Date.now(),me:rec.id,d:r||{}}; },()=>{ window.__rhTeam={at:Date.now(),me:rec.id,d:{}}; })
-        .then(()=>{ window.__rhTeamBusy=false; if(/\/recruiter\/(home|copilot)|\/recruiter\/?$/.test(location.hash)&&typeof render==='function') render(); });
+        .then(()=>{ window.__rhTeamBusy=false; if(/\/recruiter\/(home|copilot)|\/recruiter\/?$|\/admin(\/users)?\/?$/.test(location.hash)&&typeof render==='function') render(); });
     }
     const d=(ti&&ti.me===rec.id&&ti.d)||{}, everyone=d.people||[], team=f.person?everyone.filter(p=>p.id===f.person):everyone;
     if(!everyone.length) return '';
@@ -12495,6 +12500,11 @@ a.rec-nav-link{text-decoration:none}
         const hue=['#4f46e5','#0891b2','#0f9d6e','#d97706','#dc2626','#7c3aed','#db2777'];
         return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px">${[['Files','files','files'],['Rows imported','rows','files'],['New','created','new'],['Already there','merged','already'],['Skipped','skipped','skipped'],['Shine mail','shine','shine'],['Naukri mail','naukri','naukri']].map(([l,k,kind],ix)=>`<div style="cursor:pointer;border:1px solid var(--line,#e5e7eb);border-left:4px solid ${hue[ix]};border-radius:14px;padding:12px 16px;background:#fff;box-shadow:0 1px 3px rgba(16,24,40,.06)" title="See the details" onclick="tlDetail('${kind}','','${l}')"><div style="font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--text-soft)">${l}</div><div style="font-size:28px;font-weight:800;color:${hue[ix]}">${n(sum(k))}</div><div style="font-size:11.5px;color:var(--text-soft)">click to see</div></div>`).join('')}</div>`;})()}<div class="tbl-wrap"><table class="data"><thead><tr><th>Name</th><th>New</th><th>Already there</th><th>Skipped</th><th>Rows</th><th>Files</th><th>Position</th><th>Department</th><th>Shine mail</th><th>Naukri mail</th><th>Sent to ATS</th><th>Joined</th></tr></thead>
       <tbody>${team.map(p=>`<tr><td><b>${esc(p.name)}</b></td><td>${tlNum(p,'new','New',p.created)}</td><td>${tlNum(p,'already','Already there',p.merged)}</td><td>${tlNum(p,'skipped','Skipped',p.skipped)}</td><td>${tlNum(p,'files','Rows imported',p.rows)}</td><td>${tlNum(p,'files','Files',p.files)}</td><td>${esc(p.position||'—')}</td><td>${esc(p.department||'—')}</td><td>${tlNum(p,'shine','Shine mail',p.shine)}</td><td>${tlNum(p,'naukri','Naukri mail',p.naukri)}</td><td>${tlNum(p,'sent','Sent to ATS',p.sent)}</td><td>${p.joined===null?'—':p.joined}</td></tr>`).join('')}</tbody></table></div>
+      ${(function(){
+        const why={}; team.forEach(p=>Object.entries(p.reasons||{}).forEach(([k,v])=>{ why[k]=(why[k]||0)+v; }));
+        const list=Object.entries(why).sort((a,b)=>b[1]-a[1]);
+        return list.length?`<div style="margin-top:12px"><b>Why rows were skipped</b><div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px">${list.map(([k,v])=>`<span class="badge badge-neutral">${esc(k)} · ${v.toLocaleString('en-IN')}</span>`).join('')}</div></div>`:'';
+      })()}
       ${names.length?`<details style="margin-top:10px"><summary style="cursor:pointer"><b>${names.length}</b> joined — see who</summary><div class="tbl-wrap"><table class="data"><thead><tr><th>Candidate</th><th>Job</th><th>Client</th><th>Joining date</th><th>Recruiter</th></tr></thead><tbody>${names.map(j=>`<tr><td><b>${esc(j.candidate||'')}</b></td><td>${esc(j.job||'')}</td><td>${esc(j.client||'')}</td><td>${esc(String(j.joiningDate||'').split('-').reverse().join('-'))}</td><td>${esc(j.recruiter||'—')}</td></tr>`).join('')}</tbody></table></div></details>`:''}
       </div></div>`;
   };
@@ -12660,7 +12670,7 @@ a.rec-nav-link{text-decoration:none}
       show(rows.length?`<div class="sub" style="margin-bottom:8px">${Number(r.total).toLocaleString('en-IN')} in all${r.total>rows.length?` - the newest ${rows.length} are shown`:''}</div>
         <div class="tbl-wrap" style="max-height:65vh;overflow:auto"><table class="data"><thead><tr>${cols.map(c=>`<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(x=>`<tr>${cols.map(c=>`<td>${esc(String(x[c]==null?'':x[c]))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
         :'<span class="sub">Nothing to show here.</span>'); wide();
-      if(kind==='skipped'&&rows.length){ const b=document.querySelector('#fcrModalHost .fcr-modal > div'); if(b) b.insertAdjacentHTML('afterbegin','<button class="btn btn-primary btn-sm" style="margin-bottom:10px" onclick="tlReimport()">Import my skipped rows again</button>'); }
+      if(kind==='skipped'&&rows.length&&!/\/admin/.test(location.hash)){ const b=document.querySelector('#fcrModalHost .fcr-modal > div'); if(b) b.insertAdjacentHTML('afterbegin','<button class="btn btn-primary btn-sm" style="margin-bottom:10px" onclick="tlReimport()">Import my skipped rows again</button>'); }
     },()=>{ show('<span class="sub">The details did not load. Close this and try again.</span>'); wide(); });
   };
   /* AI Copilot shows the Home dashboard too (founder 2026-12-24: the recruiter's dashboard is in AI Copilot itself) */
