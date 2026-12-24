@@ -53,4 +53,12 @@ test('what a recruiter imported is theirs to see, new or already there (0180)', 
   assert.ok((await q(`select pool_visible_ids('r_med') as id`)).some((r) => r.id === 'c_bde'));
 });
 
+test('the department filter counts the importer\'s department when the list was not marked (0181)', async () => {
+  await q(`insert into candidates (id, name, email, owner_recruiter_id) values ('c_nomark', 'G', 'g@tl-sink.local', 'r_med')`);
+  const ids = (await q(`select department_candidate_ids('Medical') as id`)).map((r) => r.id);
+  assert.ok(ids.includes('c_nomark'));
+  assert.ok(ids.includes('c_bde'), 'a list marked Medical stays Medical');
+  assert.ok(!(await q(`select department_candidate_ids('Education') as id`)).some((r) => r.id === 'c_nomark'));
+});
+
 test('shutdown', async () => { server.close(); setTimeout(() => process.exit(), 500); });

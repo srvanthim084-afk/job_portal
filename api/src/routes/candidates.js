@@ -585,7 +585,7 @@ export default function candidateRoutes() {
         /* 0173: the department the list was imported for, and a BDE's own team only */
         if (['Education', 'Medical', 'Manufacturing'].includes(String(q.poolDept || ''))) {
           params.push(String(q.poolDept));
-          push(`candidates.pool_department = $${params.length}`);
+          push(`candidates.id in (select department_candidate_ids($${params.length}))`);
         }
         if (req.session.role === 'recruiter') {
           params.push(req.session.profileId);
