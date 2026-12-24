@@ -3784,7 +3784,7 @@ c-35 31 -71 37 -111 16z"/>
         <span class="role-tag" style="background:${tag.bg};color:${tag.c}">${role}</span>
       </div>
       <nav class="side-nav">
-        ${nav.map(([key,label,icon])=>`<a href="#/${role}/${key}" class="${section===key?'active':''}"><span class="ic">${icon}</span><span class="lbl">${label}</span></a>`).join('')}
+        ${nav.map(([key,label,icon])=>`<a href="#/${role}/${key}" class="${section===key?'active':''}"><span class="ic">${icon}</span><span class="lbl">${label}</span>${role==='recruiter'&&key==='applications'?(function(){try{const r=DATA.recruiterById(STATE.session.id),n=allApplicationsForCompany(r.companyId).length;return `<span class="nav-count" title="Applications" style="margin-left:auto;background:#4f46e5;color:#fff;border-radius:999px;padding:1px 8px;font-size:11.5px;font-weight:800">${n.toLocaleString('en-IN')}</span>`;}catch(e){return '';}})():''}</a>`).join('')}
         <a href="#/" style="margin-top:10px;border-top:1px solid rgba(255,255,255,.08);padding-top:14px"><span class="ic">🌐</span><span class="lbl">Public Site</span></a>
       </nav>
       <div class="side-foot">
@@ -5402,7 +5402,7 @@ function pageRecruiterDash(section, params){
 
     content = `
     <div id="tlDashSlot"></div>
-    ${typeof tlTeamPanel==='function'?tlTeamPanel(DATA.recruiterById(STATE.session.id)||{id:''}):''}
+    ${typeof tlHomeBody==='function'?tlHomeBody():''}
     <div class="stat-row stat-row-5">
       ${statTile('Applications needing action', k.applicationsNeedingAction, '', '',
         { unit:'unique applications', tip:kpiTip })}
@@ -12524,7 +12524,7 @@ a.rec-nav-link{text-decoration:none}
     if((!hc||Date.now()-hc.at>60000)&&!window.__rhHomeCountsBusy&&window.TL&&TL.api){
       window.__rhHomeCountsBusy=true;
       TL.api.get('/teamlink/home-counts').then(r=>{ window.__rhHomeCounts={at:Date.now(),d:r}; },()=>{ window.__rhHomeCounts={at:Date.now(),d:null}; })
-        .then(()=>{ window.__rhHomeCountsBusy=false; if(/\/recruiter\/home/.test(location.hash)&&typeof render==='function') render(); });
+        .then(()=>{ window.__rhHomeCountsBusy=false; if(/\/recruiter\/(home|copilot)/.test(location.hash)&&typeof render==='function') render(); });
     }
     const hd=hc&&hc.d;
     let recents=[]; try{ recents=JSON.parse(localStorage.getItem('teamlink_recent_candidate_searches')||'[]').slice(0,5); }catch(e){}
@@ -12566,6 +12566,7 @@ a.rec-nav-link{text-decoration:none}
       ${statTile('Immediate Joiners',immediate)}
       ${statTile('Pending Actions',pendingScreen+shortNoIv+issues.length)}
     </div>
+    ${tlPromoPanel(rec.id)}
     ${tlTeamPanel(rec)}
     ${hd&&hd.recent&&hd.recent.length?`<div class="panel" style="margin-bottom:16px"><div class="panel-head"><div><h2>Recent registrations</h2><div class="desc">Chatbot added <b>${hd.chatbot.total}</b> candidates, ${hd.chatbot.new7} in the last 7 days</div></div></div>
       <div class="panel-body"><div class="tbl-wrap"><table class="data"><thead><tr><th>Name</th><th>Location</th><th>Came by</th><th>When</th></tr></thead><tbody>${hd.recent.map(x=>`<tr><td><b>${esc(x.name||'')}</b></td><td>${esc(x.location||'—')}</td><td>${esc(x.how)}</td><td>${esc(new Date(x.at).toLocaleString('en-IN',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}))}</td></tr>`).join('')}</tbody></table></div></div></div>`:''}
@@ -12586,6 +12587,28 @@ a.rec-nav-link{text-decoration:none}
         </ul></div></div>
     </div>`;
   }
+  /* AI Copilot shows the Home dashboard too (founder 2026-12-24: the recruiter's dashboard is in AI Copilot itself) */
+  window.tlHomeBody=function(){
+    const rec=DATA.recruiterById(STATE.session.id);
+    if(!rec) return '';
+    const html=pageRecruiterHome(rec), extra=typeof rhActivityHtml==='function'?rhActivityHtml(rec):'';
+    const i=html.indexOf('<div class="home-grid">');
+    return i<0?html+extra:html.slice(0,i)+extra+html.slice(i);
+  };
+  /* who said Interested to MY promotions (the server decides whose "my" is) */
+  window.tlPromoPanel=function(me){
+    const pi=window.__rhPromo;
+    if((!pi||pi.me!==me||Date.now()-pi.at>60000)&&!window.__rhPromoBusy&&window.TL&&TL.api){
+      window.__rhPromoBusy=true;
+      TL.api.get('/teamlink/promo-interested').then(r=>{ window.__rhPromo={at:Date.now(),me:me,d:r}; },()=>{ window.__rhPromo={at:Date.now(),me:me,d:null}; })
+        .then(()=>{ window.__rhPromoBusy=false; if(/\/recruiter\/(home|copilot)|\/recruiter\/?$/.test(location.hash)&&typeof render==='function') render(); });
+    }
+    const d=pi&&pi.me===me&&pi.d;
+    if(!d) return '';
+    const when=t=>t?new Date(t).toLocaleString('en-IN',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):'';
+    return `<div class="panel" style="margin-bottom:16px"><div class="panel-head"><div><h2>Interested from your promotions: ${Number(d.total||0).toLocaleString('en-IN')}</h2><div class="desc">People who said Interested on WhatsApp to messages you (or your team) sent</div></div></div>
+      <div class="panel-body">${d.people&&d.people.length?`<div class="tbl-wrap" style="max-height:360px;overflow:auto"><table class="data"><thead><tr><th>Name</th><th>Phone</th><th>Job</th><th>Last reply</th><th>Promotion by</th></tr></thead><tbody>${d.people.map(p=>`<tr><td><b>${esc(p.name||'—')}</b></td><td>${esc(p.phone||'')}</td><td>${esc(p.job||'—')}</td><td>${esc(when(p.at))}</td><td>${esc(p.by||'—')}</td></tr>`).join('')}</tbody></table></div>`:'<span class="sub">Nobody has said Interested to your promotions yet.</span>'}</div></div>`;
+  };
   const prevPage=window.pageRecruiterDash;
   window.pageRecruiterDash=function(section,params){
     if(section==='home'){

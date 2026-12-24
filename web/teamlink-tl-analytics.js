@@ -94,10 +94,10 @@
   }
 
   function head(note) {
-    return '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px"><h2 style="margin:0">TL Dashboard</h2>'
-      + '<span data-note style="font-size:12.5px;color:var(--text-soft)">' + E(note) + '</span><span style="flex:1"></span>'
-      + '<button class="btn btn-ghost btn-sm" data-do="refresh">Refresh</button>'
-      + (document.getElementById('tlDashSlot') ? '' : '<button class="btn btn-ghost btn-sm" data-do="close">✕ Close</button>') + '</div>';
+    return '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px;padding:16px 18px;border-radius:14px;background:linear-gradient(120deg,#4338ca,#6d5ef6);color:#fff">'
+      + '<div><h2 style="margin:0;color:#fff">TL Dashboard</h2><div data-note style="font-size:12.5px;opacity:.85">' + E(note) + '</div></div><span style="flex:1"></span>'
+      + '<button class="btn btn-ghost btn-sm" style="background:#fff" data-do="refresh">Refresh</button>'
+      + (document.getElementById('tlDashSlot') ? '' : '<button class="btn btn-ghost btn-sm" style="background:#fff" data-do="close">✕ Close</button>') + '</div>';
   }
 
   function wire(h) {
@@ -120,11 +120,16 @@
   }
 
   function tile(label, value, sub) {
-    return '<div style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px">'
-      + '<div style="font-size:12px;color:var(--text-soft)">' + E(label) + '</div><div style="font-size:24px;font-weight:800">' + N(value) + '</div>'
+    return '<div style="background:var(--tint,#fff);border:1px solid var(--line);border-left:4px solid var(--accent,#4f46e5);border-radius:14px;padding:14px 16px;box-shadow:0 1px 3px rgba(16,24,40,.06)">'
+      + '<div style="font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--text-soft)">' + E(label) + '</div>'
+      + '<div style="font-size:30px;font-weight:800;line-height:1.25;color:var(--accent,#4f46e5)">' + N(value) + '</div>'
       + (sub ? '<div style="font-size:11.5px;color:var(--text-soft)">' + E(sub) + '</div>' : '') + '</div>';
   }
-  function grid(tiles) { return '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:10px;margin-bottom:14px">' + tiles.join('') + '</div>'; }
+  function grid(tiles) { return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px">' + tiles.join('') + '</div>'; }
+  function group(title, accent, tiles) {
+    return '<section style="--accent:' + accent + ';margin-bottom:18px"><div style="font-size:14px;font-weight:800;margin:0 0 8px;display:flex;align-items:center;gap:8px">'
+      + '<span style="width:10px;height:10px;border-radius:3px;background:' + accent + '"></span>' + E(title) + '</div>' + grid(tiles) + '</section>';
+  }
   function panel(title, body) { return '<div class="panel" style="margin-bottom:14px"><div class="panel-head"><h2>' + title + '</h2></div><div class="panel-body pad0"><div class="tbl-wrap">' + body + '</div></div></div>'; }
   function table(heads, rows) {
     return '<table class="data"><thead><tr>' + heads.map(function (x) { return '<th>' + E(x) + '</th>'; }).join('') + '</tr></thead><tbody>'
@@ -178,12 +183,13 @@
     var btn = function (k, label) { return '<button class="btn btn-sm ' + (period === k ? 'btn-primary' : 'btn-ghost') + '" data-do="' + k + '">' + label + '</button> '; };
     var i0 = (a && a.interested) || {};
     h.innerHTML = head(note) + filterBar()
-      + grid([tile('Total candidates', t.total, N(t.new7) + ' new in 7 days'), tile('Active candidates', t.active, 'not "not looking" or placed'),
+      + group('Candidates', '#4f46e5', [tile('Total candidates', t.total, N(t.new7) + ' new in 7 days'), tile('Active candidates', t.active, 'not "not looking" or placed'),
         tile('Registered on the portal', t.registered), tile('Shine', t.shine), tile('Naukri', t.naukri), tile('Other sources', data.others)])
-      + (a ? grid((dept ? [] : [tile('Interested on WhatsApp', i0.total, a.interested ? 'Omni-channel ' + N(i0.omni) + ' · Green Start ' + N(i0.greenStart) : 'not counted per recruiter'),
-        tile('Registered through Omni links', a.omniRegistrations), tile('Registered by chatbot', a.chatbot)]).concat([
-        tile('Interviews', iv.scheduled, N(iv.upcoming) + ' coming up'), tile('Interviews completed', iv.completed, N(iv.noShow) + ' no show · ' + N(iv.cancelled) + ' cancelled'), tile('Joined', f.joined)])) : '')
-      + grid([tile('Active jobs', data.jobs.active), tile('Closed jobs', data.jobs.closed), tile('Open in ATS, not published', data.jobs.unpublished),
+      + (a ? group('Interviews and joinings', '#0f9d6e', [tile('Interviews', iv.scheduled, N(iv.upcoming) + ' coming up'),
+        tile('Interviews completed', iv.completed, N(iv.noShow) + ' no show · ' + N(iv.cancelled) + ' cancelled'), tile('Joined', f.joined)]) : '')
+      + (a && !dept ? group('WhatsApp and forms', '#0891b2', [tile('Interested on WhatsApp', i0.total, a.interested ? 'Omni-channel ' + N(i0.omni) + ' · Green Start ' + N(i0.greenStart) : 'not counted per recruiter'),
+        tile('Registered through Omni links', a.omniRegistrations), tile('Registered by chatbot', a.chatbot)]) : '')
+      + group('Jobs and team', '#d97706', [tile('Active jobs', data.jobs.active), tile('Closed jobs', data.jobs.closed), tile('Open in ATS, not published', data.jobs.unpublished),
         tile('Recruiters', data.people.recruiters, N(data.people.leads) + ' team leads'), tile(data.scope === 'all' ? 'In this table' : 'In your team', data.people.team)])
       + (f ? panel('Candidate conversion', table(['Step', 'Count', 'Of all applications'], [['Applications', f.applications, pct(f.applications, f.applications)],
         ['Reached interview', f.interview, pct(f.interview, f.applications)], ['Selected', f.selected, pct(f.selected, f.applications)], ['Joined', f.joined, pct(f.joined, f.applications)]])) : '')
