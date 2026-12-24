@@ -12477,21 +12477,23 @@ a.rec-nav-link{text-decoration:none}
   /* who imported / sent to ATS / got joined (0173): me, or my team when I lead one. Loaded once a minute; the page repaints. */
   window.tlTeamPanel=function(rec){
     const ti=window.__rhTeam;
+    const f=window.__rhF||(window.__rhF={from:'',to:'',person:''});
     if((!ti||ti.me!==rec.id||Date.now()-ti.at>60000)&&!window.__rhTeamBusy&&window.TL&&TL.api){
       window.__rhTeamBusy=true;
-      TL.api.get('/teamlink/team-imports').then(r=>{ window.__rhTeam={at:Date.now(),me:rec.id,d:r||{}}; },()=>{ window.__rhTeam={at:Date.now(),me:rec.id,d:{}}; })
+      TL.api.get('/teamlink/team-imports?from='+f.from+'&to='+f.to).then(r=>{ window.__rhTeam={at:Date.now(),me:rec.id,d:r||{}}; },()=>{ window.__rhTeam={at:Date.now(),me:rec.id,d:{}}; })
         .then(()=>{ window.__rhTeamBusy=false; if(/\/recruiter\/(home|copilot)|\/recruiter\/?$/.test(location.hash)&&typeof render==='function') render(); });
     }
-    const d=(ti&&ti.me===rec.id&&ti.d)||{}, team=d.people||[];
-    if(!team.length) return '';
+    const d=(ti&&ti.me===rec.id&&ti.d)||{}, everyone=d.people||[], team=f.person?everyone.filter(p=>p.id===f.person):everyone;
+    if(!everyone.length) return '';
     const names=(d.joined&&d.joined.people)||[];
-    return `<div class="panel" style="margin-bottom:16px"><div class="panel-head"><div><h2>Recruiters' data</h2><div class="desc">Imported, sent to ATS and joined${d.joined?' in '+esc(d.joined.label||''):''}, by person</div></div></div>
-      <div class="panel-body">${d.mine?`<div style="display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-bottom:14px;padding:12px 14px;border:1px solid var(--border,#e5e7eb);border-radius:10px">
+    return `<div class="panel" style="margin-bottom:16px;overflow:hidden"><div class="panel-head" style="background:linear-gradient(120deg,#4338ca,#6d5ef6);color:#fff"><div><h2 style="color:#fff">Recruiters' data</h2><div class="desc" style="color:#e0e7ff">Imported, sent to ATS and joined${d.joined?' in '+esc(d.joined.label||''):''}, by person</div></div></div>
+      <div class="panel-body">${tlFilterBar(f,everyone)}${d.mine?`<div style="display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-bottom:14px;padding:12px 14px;border:1px solid var(--border,#e5e7eb);border-radius:10px">
         <div style="font-size:15px">Candidates you imported: <b style="font-size:22px">${Number(d.mine.people||0).toLocaleString('en-IN')}</b></div>
         <div class="sub">Today: <b>${d.mine.todayNew}</b> added, <b>${d.mine.todayAlready}</b> already there</div>
         <button class="btn btn-primary btn-sm" style="margin-left:auto" onclick="tpMine()">See them</button>
         <button class="btn btn-ghost btn-sm" onclick="tpInterested()">Interested candidates</button></div>`:''}${(function(){const sum=k=>team.reduce((t,p)=>t+(Number(p[k])||0),0), n=v=>v.toLocaleString('en-IN');
-        return `<div class="stat-row" style="margin-bottom:14px">${[['Files','files','files'],['Rows imported','rows','files'],['New','created','new'],['Already there','merged','already'],['Skipped','skipped','skipped'],['Shine mail','shine','shine'],['Naukri mail','naukri','naukri']].map(([l,k,kind])=>`<div style="cursor:pointer" title="See the details" onclick="tlDetail('${kind}','','${l}')">${statTile(l,n(sum(k)),'','',{unit:'click to see'})}</div>`).join('')}</div>`;})()}<div class="tbl-wrap"><table class="data"><thead><tr><th>Name</th><th>New</th><th>Already there</th><th>Skipped</th><th>Rows</th><th>Files</th><th>Position</th><th>Department</th><th>Shine mail</th><th>Naukri mail</th><th>Sent to ATS</th><th>Joined</th></tr></thead>
+        const hue=['#4f46e5','#0891b2','#0f9d6e','#d97706','#dc2626','#7c3aed','#db2777'];
+        return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px">${[['Files','files','files'],['Rows imported','rows','files'],['New','created','new'],['Already there','merged','already'],['Skipped','skipped','skipped'],['Shine mail','shine','shine'],['Naukri mail','naukri','naukri']].map(([l,k,kind],ix)=>`<div style="cursor:pointer;border:1px solid var(--line,#e5e7eb);border-left:4px solid ${hue[ix]};border-radius:14px;padding:12px 16px;background:#fff;box-shadow:0 1px 3px rgba(16,24,40,.06)" title="See the details" onclick="tlDetail('${kind}','','${l}')"><div style="font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--text-soft)">${l}</div><div style="font-size:28px;font-weight:800;color:${hue[ix]}">${n(sum(k))}</div><div style="font-size:11.5px;color:var(--text-soft)">click to see</div></div>`).join('')}</div>`;})()}<div class="tbl-wrap"><table class="data"><thead><tr><th>Name</th><th>New</th><th>Already there</th><th>Skipped</th><th>Rows</th><th>Files</th><th>Position</th><th>Department</th><th>Shine mail</th><th>Naukri mail</th><th>Sent to ATS</th><th>Joined</th></tr></thead>
       <tbody>${team.map(p=>`<tr><td><b>${esc(p.name)}</b></td><td>${tlNum(p,'new','New',p.created)}</td><td>${tlNum(p,'already','Already there',p.merged)}</td><td>${tlNum(p,'skipped','Skipped',p.skipped)}</td><td>${tlNum(p,'files','Rows imported',p.rows)}</td><td>${tlNum(p,'files','Files',p.files)}</td><td>${esc(p.position||'—')}</td><td>${esc(p.department||'—')}</td><td>${tlNum(p,'shine','Shine mail',p.shine)}</td><td>${tlNum(p,'naukri','Naukri mail',p.naukri)}</td><td>${tlNum(p,'sent','Sent to ATS',p.sent)}</td><td>${p.joined===null?'—':p.joined}</td></tr>`).join('')}</tbody></table></div>
       ${names.length?`<details style="margin-top:10px"><summary style="cursor:pointer"><b>${names.length}</b> joined — see who</summary><div class="tbl-wrap"><table class="data"><thead><tr><th>Candidate</th><th>Job</th><th>Client</th><th>Joining date</th><th>Recruiter</th></tr></thead><tbody>${names.map(j=>`<tr><td><b>${esc(j.candidate||'')}</b></td><td>${esc(j.job||'')}</td><td>${esc(j.client||'')}</td><td>${esc(String(j.joiningDate||'').split('-').reverse().join('-'))}</td><td>${esc(j.recruiter||'—')}</td></tr>`).join('')}</tbody></table></div></details>`:''}
       </div></div>`;
@@ -12587,6 +12589,64 @@ a.rec-nav-link{text-decoration:none}
         </ul></div></div>
     </div>`;
   }
+  window.tlSetFilter=function(k,v){
+    const f=window.__rhF||(window.__rhF={from:'',to:'',person:''});
+    if(k==='quick'){
+      const now=new Date(Date.now()+330*60000), iso=t=>t.toISOString().slice(0,10);
+      f.to=v?iso(now):''; f.from=!v?'':v==='month'?iso(now).slice(0,8)+'01':iso(new Date(now.getTime()-(v-1)*86400000));
+    } else f[k]=v;
+    if(k!=='person') window.__rhTeam=null;
+    render();
+  };
+  window.tlFilterBar=function(f,people){
+    const box='display:block;margin-top:3px;padding:6px 8px;border:1px solid var(--line,#d0d5dd);border-radius:8px;min-width:150px';
+    const lab='font-size:11.5px;color:var(--text-soft)';
+    const quick=(v,label)=>`<button class="btn btn-ghost btn-sm" onclick="tlSetFilter('quick',${typeof v==='number'?v:`'${v}'`})">${label}</button>`;
+    return `<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:14px;padding:12px 14px;border-radius:12px;background:#f5f6ff;border:1px solid #e0e3ff">
+      <label style="${lab}">From<input type="date" style="${box}" value="${f.from}" onchange="tlSetFilter('from',this.value)"></label>
+      <label style="${lab}">To<input type="date" style="${box}" value="${f.to}" onchange="tlSetFilter('to',this.value)"></label>
+      ${people.length>1?`<label style="${lab}">Recruiter<select style="${box}" onchange="tlSetFilter('person',this.value)"><option value="">All</option>${people.map(p=>`<option value="${esc(p.id)}"${f.person===p.id?' selected':''}>${esc(p.name)}</option>`).join('')}</select></label>`:''}
+      ${quick(1,'Today')}${quick(7,'Last 7 days')}${quick('month','This month')}${quick('','All time')}</div>`;
+  };
+  /* Rows a file left out because the wrong column was taken as the name: the recruiter picks the columns, and they go
+     through the normal import (so nobody is added twice). Only one's own files. */
+  window.tlReimport=function(fileId){
+    const box=html=>fcrModal(`<div style="padding:18px 20px"><div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><h3 style="margin:0">Import skipped rows again</h3><span style="flex:1"></span><button class="btn btn-ghost btn-sm" onclick="fcrCloseModal()">Close</button></div>${html}</div>`);
+    box('<span class="sub">Loading…</span>');
+    TL.api.get('/teamlink/team-imports/detail?kind=cells').then(r=>{
+      const files={};
+      (r.rows||[]).forEach(x=>{ (files[x.importId]=files[x.importId]||{name:x.file||'(no file name)',rows:[]}).rows.push(x.cells||[]); });
+      const ids=Object.keys(files).sort((a,b)=>files[b].rows.length-files[a].rows.length);
+      const id=files[fileId]?fileId:ids[0], rows=id?files[id].rows:[];
+      if(!rows.length) return box('<span class="sub">You have no skipped rows to import.</span>');
+      const n=Math.max(...rows.map(x=>x.length)), col=i=>rows.map(x=>String(x[i]==null?'':x[i]).trim()).filter(Boolean);
+      const score=(i,test)=>col(i).filter(test).length;
+      const isPhone=v=>/^(91)?[6-9]\d{9}$/.test(v.replace(/[^\d]/g,''))&&!/[A-Za-z]/.test(v), isMail=v=>/@[\w.-]+\.\w+/.test(v);
+      const best=f=>{ let at=-1, top=0; for(let i=0;i<n;i++){ const s=f(i); if(s>top){ top=s; at=i; } } return at; };
+      const phone=best(i=>score(i,isPhone)), email=best(i=>score(i,isMail));
+      /* names: words, and almost every one different */
+      const name=best(i=>i===phone||i===email?0:new Set(col(i).filter(v=>/^[A-Za-z][A-Za-z.' ]{2,40}$/.test(v))).size);
+      window.__rhRe={rows:rows,n:n};
+      const sample=i=>col(i).slice(0,3).join(', ').slice(0,60);
+      const pick=(id,label,sel)=>`<label style="display:block;margin-bottom:8px;font-size:12.5px">${label}<br><select id="${id}" style="padding:6px 8px;min-width:380px;border:1px solid #d0d5dd;border-radius:8px"><option value="-1">— none —</option>${Array.from({length:n},(_,i)=>`<option value="${i}"${i===sel?' selected':''}>Column ${i+1}: ${esc(sample(i))||'(empty)'}</option>`).join('')}</select></label>`;
+      box(`<div class="sub" style="margin-bottom:10px">${rows.length.toLocaleString('en-IN')} skipped rows. Check that each box shows the right column, then import.</div>
+        ${ids.length>1?`<label style="display:block;margin-bottom:8px;font-size:12.5px">File<br><select onchange="tlReimport(this.value)" style="padding:6px 8px;min-width:380px;border:1px solid #d0d5dd;border-radius:8px">${ids.map(k=>`<option value="${esc(k)}"${k===id?' selected':''}>${esc(files[k].name)} (${files[k].rows.length} skipped)</option>`).join('')}</select></label>`:''}
+        ${pick('reName','Name',name)}${pick('rePhone','Phone',phone)}${pick('reEmail','Email',email)}
+        <button class="btn btn-primary" onclick="tlReimportRun()">Import these rows</button> <span id="reMsg" class="sub"></span>`);
+    },()=>box('<span class="sub">The rows did not load. Close this and try again.</span>'));
+  };
+  window.tlReimportRun=function(){
+    const at=id=>Number(document.getElementById(id).value), ni=at('reName'), pi=at('rePhone'), ei=at('reEmail'), msg=document.getElementById('reMsg');
+    if(ni<0||(pi<0&&ei<0)){ msg.textContent='Choose the name column and a phone or email column.'; return; }
+    const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
+    const lines=window.__rhRe.rows.map(x=>[x[ni],pi<0?'':x[pi],ei<0?'':x[ei]]).filter(v=>String(v[0]||'').trim()).map(v=>v.map(q).join(','));
+    const btn=document.querySelector('#fcrModalHost .btn-primary'); if(btn) btn.disabled=true;
+    msg.textContent='Importing '+lines.length.toLocaleString('en-IN')+' rows…';
+    TL.api.post('/candidates/import',{text:'Name,Phone,Email\n'+lines.join('\n')}).then(r=>{
+      window.__rhTeam=null;
+      msg.textContent='Done: '+(r.imported||0)+' added, '+(r.updated||0)+' already there, '+(r.skipped||0)+' skipped.';
+    },()=>{ if(btn) btn.disabled=false; msg.textContent='The import did not finish. Check the numbers on the dashboard before trying again.'; });
+  };
   window.tlNum=function(p,kind,label,v){
     return Number(v)?`<a href="javascript:void(0)" onclick="tlDetail('${kind}','${esc(p.id)}','${label}')">${v}</a>`:v;
   };
@@ -12594,11 +12654,13 @@ a.rec-nav-link{text-decoration:none}
     const show=body=>fcrModal(`<div style="padding:18px 20px"><div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><h3 style="margin:0">${esc(label)}</h3><span style="flex:1"></span><button class="btn btn-ghost btn-sm" onclick="fcrCloseModal()">Close</button></div>${body}</div>`);
     const wide=()=>{ const b=document.querySelector('#fcrModalHost .fcr-modal'); if(b){ b.style.maxWidth='1000px'; b.style.width='94vw'; } };
     show('<span class="sub">Loading…</span>'); wide();
-    TL.api.get('/teamlink/team-imports/detail?kind='+encodeURIComponent(kind)+'&person='+encodeURIComponent(person||'')).then(r=>{
+    const f=window.__rhF||{};
+    TL.api.get('/teamlink/team-imports/detail?kind='+encodeURIComponent(kind)+'&person='+encodeURIComponent(person||f.person||'')+'&from='+(f.from||'')+'&to='+(f.to||'')).then(r=>{
       const rows=r.rows||[], cols=rows.length?Object.keys(rows[0]):[];
       show(rows.length?`<div class="sub" style="margin-bottom:8px">${Number(r.total).toLocaleString('en-IN')} in all${r.total>rows.length?` - the newest ${rows.length} are shown`:''}</div>
         <div class="tbl-wrap" style="max-height:65vh;overflow:auto"><table class="data"><thead><tr>${cols.map(c=>`<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(x=>`<tr>${cols.map(c=>`<td>${esc(String(x[c]==null?'':x[c]))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
         :'<span class="sub">Nothing to show here.</span>'); wide();
+      if(kind==='skipped'&&rows.length){ const b=document.querySelector('#fcrModalHost .fcr-modal > div'); if(b) b.insertAdjacentHTML('afterbegin','<button class="btn btn-primary btn-sm" style="margin-bottom:10px" onclick="tlReimport()">Import my skipped rows again</button>'); }
     },()=>{ show('<span class="sub">The details did not load. Close this and try again.</span>'); wide(); });
   };
   /* AI Copilot shows the Home dashboard too (founder 2026-12-24: the recruiter's dashboard is in AI Copilot itself) */
