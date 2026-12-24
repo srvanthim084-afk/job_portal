@@ -12489,7 +12489,8 @@ a.rec-nav-link{text-decoration:none}
       <div class="panel-body">${d.mine?`<div style="display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-bottom:14px;padding:12px 14px;border:1px solid var(--border,#e5e7eb);border-radius:10px">
         <div style="font-size:15px">Candidates you imported: <b style="font-size:22px">${Number(d.mine.people||0).toLocaleString('en-IN')}</b></div>
         <div class="sub">Today: <b>${d.mine.todayNew}</b> added, <b>${d.mine.todayAlready}</b> already there</div>
-        <button class="btn btn-primary btn-sm" style="margin-left:auto" onclick="tpMine()">See them</button></div>`:''}${(function(){const sum=k=>team.reduce((t,p)=>t+(Number(p[k])||0),0), n=v=>v.toLocaleString('en-IN');
+        <button class="btn btn-primary btn-sm" style="margin-left:auto" onclick="tpMine()">See them</button>
+        <button class="btn btn-ghost btn-sm" onclick="tpInterested()">Interested candidates</button></div>`:''}${(function(){const sum=k=>team.reduce((t,p)=>t+(Number(p[k])||0),0), n=v=>v.toLocaleString('en-IN');
         return `<div class="stat-row" style="margin-bottom:14px">${[['Files','files'],['Rows imported','rows'],['New','created'],['Already there','merged'],['Skipped','skipped'],['Shine mail','shine'],['Naukri mail','naukri']].map(([l,k])=>statTile(l,n(sum(k)),'','',{})).join('')}</div>`;})()}<div class="tbl-wrap"><table class="data"><thead><tr><th>Name</th><th>New</th><th>Already there</th><th>Skipped</th><th>Rows</th><th>Files</th><th>Position</th><th>Department</th><th>Shine mail</th><th>Naukri mail</th><th>Sent to ATS</th><th>Joined</th></tr></thead>
       <tbody>${team.map(p=>`<tr><td><b>${esc(p.name)}</b></td><td>${p.created}</td><td>${p.merged}</td><td>${p.skipped}</td><td>${p.rows}</td><td>${p.files}</td><td>${esc(p.position||'—')}</td><td>${esc(p.department||'—')}</td><td>${p.shine}</td><td>${p.naukri}</td><td>${p.sent}</td><td>${p.joined===null?'—':p.joined}</td></tr>`).join('')}</tbody></table></div>
       ${names.length?`<details style="margin-top:10px"><summary style="cursor:pointer"><b>${names.length}</b> joined — see who</summary><div class="tbl-wrap"><table class="data"><thead><tr><th>Candidate</th><th>Job</th><th>Client</th><th>Joining date</th><th>Recruiter</th></tr></thead><tbody>${names.map(j=>`<tr><td><b>${esc(j.candidate||'')}</b></td><td>${esc(j.job||'')}</td><td>${esc(j.client||'')}</td><td>${esc(String(j.joiningDate||'').split('-').reverse().join('-'))}</td><td>${esc(j.recruiter||'—')}</td></tr>`).join('')}</tbody></table></div></details>`:''}
@@ -29404,6 +29405,11 @@ table.data td .tl-af b{white-space:normal}
     navigate('/recruiter/talent-pool');
     setTimeout(function(){ tpLoad(); }, 120);
   };
+  window.tpInterested = function(){
+    var s = st(); s.mine = ''; s.status = 'interested'; s.offset = 0; s.picked = {};
+    navigate('/recruiter/talent-pool');
+    setTimeout(function(){ tpLoad(); }, 120);
+  };
   window.tpClear = function(){
     var s = st();
     ['q','skills','college','location','noticePeriod','exp','status','jobId','contacted','applied','stage',
@@ -29484,6 +29490,8 @@ table.data td .tl-af b{white-space:normal}
        applied or not, is in Find Candidates. */
     /* "My imports" shows everybody in my files, including people who were already here by another way */
     if(s.mine) p.splice(p.length-1, 1, 'myImports=true');
+    /* everybody who said Interested, however they reached us */
+    else if(s.status==='interested') p.pop();
     /* 0075. Several sources at once, and 'Unknown' is one of them - a
        candidate imported before anybody recorded a source is exactly who
        a recruiter tidying up the pool is looking for. */
