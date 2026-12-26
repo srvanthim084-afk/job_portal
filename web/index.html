@@ -6149,7 +6149,7 @@ function pageAdminDash(section){
   let content='';
 
   if(section==='users'){
-    const panel = window.tlTeamPanel ? window.tlTeamPanel({ id:'admin' }) : '';
+    const panel = (window.tlLoginPanel ? window.tlLoginPanel() : '') + (window.tlTeamPanel ? window.tlTeamPanel({ id:'admin' }) : '');
     const td = window.__rhTeam && window.__rhTeam.me==='admin' && window.__rhTeam.d;
     const hr = td && td.present ? new Set((td.people||[]).map(p=>p.email)) : null;
     const staff = hr ? DATA.recruiters.filter(r=>hr.has(String(r.email||'').toLowerCase())) : DATA.recruiters;
@@ -12695,6 +12695,21 @@ a.rec-nav-link{text-decoration:none}
   window.tlJump=function(word){
     const el=[...document.querySelectorAll('.ac2 h2, .ac2 .rh-sec')].find(e=>e.textContent.toLowerCase().includes(word));
     if(el) (el.closest('.panel')||el).scrollIntoView({behavior:'smooth',block:'start'});
+  };
+  /* Admin → Users: candidates who were sent a login, how many signed in and chose their own password, and who they are */
+  window.tlLoginPanel=function(){
+    const L=window.__tlLogins;
+    if((!L||Date.now()-L.at>60000)&&!window.__tlLoginsBusy&&window.TL&&TL.api){
+      window.__tlLoginsBusy=true;
+      TL.api.get('/teamlink/login-stats').then(r=>{ window.__tlLogins={at:Date.now(),d:r}; },()=>{ window.__tlLogins={at:Date.now(),d:(L&&L.d)||null}; })
+        .then(()=>{ window.__tlLoginsBusy=false; if(/\/admin(\/users)?\/?$/.test(location.hash)&&typeof render==='function') render(); });
+    }
+    const d=L&&L.d, n=v=>Number(v||0).toLocaleString('en-IN');
+    const tile=(label,v,color)=>`<div style="border:1px solid var(--line,#e5e7eb);border-left:4px solid ${color};border-radius:14px;padding:12px 16px"><div style="font-size:11.5px;font-weight:700;text-transform:uppercase;color:var(--text-soft)">${label}</div><div style="font-size:28px;font-weight:800;color:${color}">${d?n(v):'…'}</div></div>`;
+    return `<div class="panel" style="margin-bottom:16px"><div class="panel-head"><div><h2>Candidate logins</h2><div class="desc">Candidates who were sent login details by the portal.</div></div></div><div class="panel-body">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px">${tile('Login details sent',d&&d.counts.sent,'#4f46e5')}${tile('Signed in',d&&d.counts.loggedIn,'#0891b2')}${tile('Changed their password',d&&d.counts.changed,'#0f9d6e')}</div>
+      ${d&&d.people.length?`<details style="margin-top:12px" ${window.__tlLoginsOpen?'open':''} ontoggle="window.__tlLoginsOpen=this.open"><summary style="cursor:pointer"><b>See who signed in</b></summary><div style="overflow:auto;max-height:420px"><table class="data"><thead><tr><th>Name</th><th>Phone</th><th>Email</th><th>Last signed in</th><th>Password changed</th></tr></thead><tbody>${d.people.map(p=>`<tr><td>${esc(p.name||'')}</td><td>${esc(p.phone||'—')}</td><td>${esc(p.email||'—')}</td><td>${esc(p.at||'')}</td><td>${p.changed?'Yes':'No'}</td></tr>`).join('')}</tbody></table></div></details>`:''}
+    </div></div>`;
   };
   window.tlHero=function(){
     const rec=DATA.recruiterById(STATE.session.id);
