@@ -5561,6 +5561,7 @@ function pageRecruiterDash(section, params){
       <button class="btn btn-ghost btn-sm" onclick="tpClearSearch()">Clear</button>
       <span class="tp-count" id="tpCount"></span>
     </div>
+    <div class="panel" style="margin-bottom:12px"><div class="panel-body req-note">This list has only the people who applied to your company's job posts. Candidates you imported are not deleted: search them in <a href="#/recruiter/find-candidates">Find Candidates</a>.</div></div>
     <div class="panel"><div class="panel-head"><div><h2>Talent pool — ${esc(co.name)}</h2><div class="desc">Search the pool by skill — type one skill, or several separated by commas to match candidates who have all of them.</div></div></div><div class="panel-body pad0"><div class="tbl-wrap"><table class="data" id="tpTable">
       <thead><tr><th>Candidate</th><th>Applied for</th><th>Skills</th><th>Experience</th><th>AI Match</th><th>Stage</th><th>Contact</th><th>Action</th></tr></thead>
       <tbody>${(typeof window.sortCandsNewestFirst==='function'?sortCandsNewestFirst(myCandidates,apps):myCandidates).map(c=>{ const a=apps.find(x=>x.candidateId===c.id)||{};
@@ -12566,9 +12567,10 @@ a.rec-nav-link{text-decoration:none}
         if(hd) return `<div class="stat-tile rh-tile" onclick="navigate('/recruiter/find-candidates')">
           <div class="lbl">Total Candidates</div><div class="val tabular">${hd.total}</div>
           <div class="foot"><b>${hd.registered}</b> registered · <b>${hd.imported}</b> imported</div></div>`;
+        /* the count has not arrived: never show the number of applicants as if it were the total */
         return `<div class="stat-tile rh-tile" onclick="navigate('/recruiter/applications')">
-          <div class="lbl">Total Candidates</div><div class="val tabular">${n}</div>
-          <div class="foot">applied to your job posts</div></div>`;
+          <div class="lbl">Total Candidates</div><div class="val tabular">…</div>
+          <div class="foot">counting all your candidates…</div></div>`;
       })()}
       ${hd?(hd.mine?`<div class="stat-tile rh-tile" onclick="navigate('/recruiter/candidates')"><div class="lbl">New Candidates (7d)</div><div class="val tabular">${Math.max(hd.mine.new7,fresh)}</div>
           <div class="foot">yours · portal-wide <b>${hd.new7}</b> (${hd.new7Registered} registered · ${hd.new7Imported} imports · ${hd.new7Ats} ATS)</div></div>`
