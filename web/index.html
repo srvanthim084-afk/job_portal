@@ -5401,6 +5401,7 @@ function pageRecruiterDash(section, params){
       + '\nSome applications appear in more than one task.';
 
     content = `
+    <div class="ac2">${typeof tlHero==='function'?tlHero():''}
     <div id="tlDashSlot"></div>
     ${typeof tlHomeBody==='function'?tlHomeBody():''}
     <div class="stat-row stat-row-5">
@@ -5421,7 +5422,7 @@ function pageRecruiterDash(section, params){
           <div style="flex:1"><h3 style="margin-bottom:3px">${esc(c.title)}</h3><p style="font-size:12.5px;color:var(--text-soft)">${c.desc}</p></div>
           ${c.action ? `<button class="btn btn-primary btn-sm" onclick="${c.action}">${esc(c.cta)}</button>` : c.route ? `<button class="btn btn-ghost btn-sm" onclick="navigate('${c.route}')">${esc(c.cta)} →</button>` : ''}
         </div>`).join('') || '<div class="empty-note">You\'re all caught up — nothing needs your attention right now. 🎉</div>'}
-    </div>`;
+    </div></div>`;
   }
 
   else if(section==='jobs'){
@@ -12680,6 +12681,41 @@ a.rec-nav-link{text-decoration:none}
     },()=>{ show('<span class="sub">The details did not load. Close this and try again.</span>'); wide(); });
   };
   /* AI Copilot shows the Home dashboard too (founder 2026-12-24: the recruiter's dashboard is in AI Copilot itself) */
+  /* AI Copilot's look (2026-12-26): a greeting with the everyday actions and jumps to each part, coloured cards, rounded panels */
+  window.tlJump=function(word){
+    const el=[...document.querySelectorAll('.ac2 h2, .ac2 .rh-sec')].find(e=>e.textContent.toLowerCase().includes(word));
+    if(el) (el.closest('.panel')||el).scrollIntoView({behavior:'smooth',block:'start'});
+  };
+  window.tlHero=function(){
+    const rec=DATA.recruiterById(STATE.session.id);
+    if(!rec) return '';
+    const h=new Date().getHours(), hello=h<12?'Good morning':h<17?'Good afternoon':'Good evening';
+    const act=(to,icon,label)=>`<button type="button" class="ac2-act" onclick="navigate('${to}')"><span>${icon}</span>${label}</button>`;
+    const jump=(word,label)=>`<button type="button" class="ac2-chip" onclick="tlJump('${word}')">${label}</button>`;
+    return `<style>
+      .ac2-hero{background:linear-gradient(120deg,#312e81,#4f46e5 55%,#7c6cf6);color:#fff;border-radius:18px;padding:20px 22px;margin-bottom:18px;box-shadow:0 10px 28px rgba(79,70,229,.25)}
+      .ac2-hero h1{color:#fff;font-size:22px;margin:0 0 2px}.ac2-hero p{margin:0;color:#e0e7ff;font-size:13px}
+      .ac2-acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}.ac2-act{display:flex;align-items:center;gap:8px;border:0;border-radius:12px;background:#fff;color:#312e81;font:inherit;font-weight:700;font-size:13px;padding:10px 14px;cursor:pointer}.ac2-act:hover{background:#eef0ff}
+      .ac2-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.ac2-chip{border:1px solid rgba(255,255,255,.4);background:rgba(255,255,255,.12);color:#fff;border-radius:999px;font:inherit;font-size:12px;padding:5px 12px;cursor:pointer}.ac2-chip:hover{background:rgba(255,255,255,.25)}
+      .ac2 .stat-row{gap:14px;margin-bottom:16px}
+      .ac2 .stat-row>*{--hue:#4f46e5;--tint:#eef0ff}.ac2 .stat-row>:nth-child(4n+2){--hue:#0891b2;--tint:#e8f8fc}.ac2 .stat-row>:nth-child(4n+3){--hue:#0f9d6e;--tint:#eafaf3}.ac2 .stat-row>:nth-child(4n){--hue:#d97706;--tint:#fff5e6}
+      .ac2 .stat-row .stat-tile,.ac2 .stat-row>.stat-tile{border:1px solid #e9ebf5;border-top:4px solid var(--hue);border-radius:16px;background:linear-gradient(180deg,var(--tint),var(--card) 65%);box-shadow:0 4px 16px rgba(16,24,40,.06);height:100%;transition:transform .12s,box-shadow .12s}
+      .ac2 .stat-row .stat-tile:hover{transform:translateY(-2px);box-shadow:0 10px 24px rgba(16,24,40,.12)}
+      .ac2 .stat-row .stat-tile .val{color:var(--hue);font-size:30px;font-weight:800}
+      .ac2 .panel{border:1px solid #e9ebf5;border-radius:16px;box-shadow:0 4px 16px rgba(16,24,40,.05);overflow:hidden;scroll-margin-top:80px}
+      .ac2 .panel-head{background:#f7f8ff;border-bottom:1px solid #e9ebf5}
+      .ac2 .rh-sec{border-left:4px solid #6d5ef6;padding-left:10px;margin:22px 0 10px;scroll-margin-top:80px}
+      .ac2 .ai-card{border-radius:14px;border-left:4px solid #6d5ef6}
+      .ac2 table.data thead th{background:#f3f4fd}
+      @media (max-width:700px){.ac2-act{flex:1 1 45%}}
+    </style>
+    <div class="ac2-hero">
+      <h1>${hello}, ${esc(String(rec.name||'').trim())} 👋</h1>
+      <p>${new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</p>
+      <div class="ac2-acts">${act('/recruiter/find-candidates','🔎','Find candidates')}${act('/recruiter/candidates','📂','Talent Pool')}${act('/recruiter/jobs','💼','Jobs')}${act('/recruiter/applications','📬','Applications')}</div>
+      <div class="ac2-chips">${jump('interested from','Interested')}${jump("recruiters' data",'Imports')}${jump('outreach','Outreach')}${jump('applications per job','Job posts')}</div>
+    </div>`;
+  };
   window.tlHomeBody=function(){
     const rec=DATA.recruiterById(STATE.session.id);
     if(!rec) return '';
