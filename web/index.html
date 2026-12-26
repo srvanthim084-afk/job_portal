@@ -12541,10 +12541,17 @@ a.rec-nav-link{text-decoration:none}
     const fresh=Object.keys(freshIds).length;
     /* EVERYONE WHO CAME IN (founder 2026-12-21): Total / New count the whole portal - Naukri / Shine mail, file imports, the ATS and
        registrations too - from GET /api/teamlink/home-counts (kept 60 s on the server); the page repaints when it arrives. */
+    /* the last numbers this person saw are shown at once, and stay if the server cannot answer just now (a restart, a busy minute) */
+    const hcKey='tl_home_counts_'+rec.id;
+    if(!window.__rhHomeCounts||window.__rhHomeCounts.me!==rec.id){
+      let kept=null; try{ kept=JSON.parse(localStorage.getItem(hcKey)||'null'); }catch(e){}
+      window.__rhHomeCounts={at:0,me:rec.id,d:kept};
+    }
     const hc=window.__rhHomeCounts;
     if((!hc||Date.now()-hc.at>60000)&&!window.__rhHomeCountsBusy&&window.TL&&TL.api){
       window.__rhHomeCountsBusy=true;
-      TL.api.get('/teamlink/home-counts').then(r=>{ window.__rhHomeCounts={at:Date.now(),d:r}; },()=>{ window.__rhHomeCounts={at:Date.now(),d:null}; })
+      TL.api.get('/teamlink/home-counts').then(r=>{ window.__rhHomeCounts={at:Date.now(),me:rec.id,d:r}; try{ localStorage.setItem(hcKey,JSON.stringify(r)); }catch(e){} },
+        ()=>{ window.__rhHomeCounts={at:Date.now()-45000,me:rec.id,d:hc.d}; setTimeout(()=>{ if(/\/recruiter\/(home|copilot)/.test(location.hash)&&typeof render==='function') render(); },16000); })
         .then(()=>{ window.__rhHomeCountsBusy=false; if(/\/recruiter\/(home|copilot)/.test(location.hash)&&typeof render==='function') render(); });
     }
     const hd=hc&&hc.d;
