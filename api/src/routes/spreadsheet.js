@@ -791,7 +791,7 @@ export default function spreadsheetRoutes() {
 
           const interest = interestOf(statusCols.map((i) => String(row[i] == null ? '' : row[i])).join(' \n '));
           const badName = notAName(name);
-          if (badName) { skipped.push({ line, name: name || undefined, reason: badName, raw: rawCells(row) }); continue; }
+          if (badName) { skipped.push({ line, name: name || undefined, reason: email || phone ? badName : 'not a candidate: no phone and no email in this line', raw: rawCells(row) }); continue; }
           /* A row with a name but no phone and no email is imported too (founder 2026-12-23: all the data a recruiter
              imports is kept). Only a file where NEITHER column was mapped is still refused: that is a mapping mistake,
              and taking it would save thousands of people with their numbers left behind. */
