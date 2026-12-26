@@ -698,7 +698,55 @@ export default function spreadsheetRoutes() {
 
       /* 100 rows to a transaction: the embedded database has one connection, and a long import held it so that everybody else
          (and other imports) failed with "timeout exceeded". A row that cannot be saved is listed with the reason; the rest go in. */
-      for (let from = 0; from < rows.length; from += 100) await withUser(req.session, async (c) => {
+      /*
+       * WHO IMPORTED THEM IS WRITTEN AS THEY GO IN (founder 2026-12-26: a BDE's 1,400 showed only as duplicates). The rows are saved 100 at
+       * a time, so a server restart in the middle keeps the people; were the upload's record written only at the end, nobody would see them
+       * as theirs. So the record is made first and each batch is tied to it. (The automatic re-take of skipped rows keeps writing its
+       * record at the end: an interrupted one has no record and is simply done again.)
+       */
+      let recorded = false; let newTied = 0; let mergesTied = 0;
+      const recordUpload = async () => {
+        await withUser(ENGINE, async (c) => c.query(
+          `insert into candidate_imports
+             (id, filename, format, total_rows, created_count, merged_count,
+              skipped_count, column_map, imported_by, recruiter_id, skipped_rows, pool_department)
+           values ($1,$2,$3,$4,0,0,0,$5::jsonb,$6,$7,'[]'::jsonb,$8)`,
+          [importId, (req.file && req.file.originalname) || null, format, rows.length,
+           JSON.stringify(Object.entries(map).reduce((o, [f, i]) => { o[headerCells[i] || `Column ${i + 1}`] = f; return o; }, {})),
+           req.session.userId || null, req.session.role === 'recruiter' ? req.session.profileId : null, poolDepartment]));
+        recorded = true;
+      };
+      /* 100 people to a transaction, so that others are served in between */
+      const attachSoFar = async () => {
+        const newIds = imported.slice(newTied).map((x) => x.id);
+        const theirMerges = merges.slice(mergesTied);
+        newTied = imported.length; mergesTied = merges.length;
+        /* 0173: the department goes on everyone the list brought (new and already known) */
+        const deptIds = poolDepartment ? [...newIds, ...theirMerges.map((m) => m.candidateId)] : [];
+        for (let from = 0; from < Math.max(newIds.length, theirMerges.length, deptIds.length); from += 100) {
+          // eslint-disable-next-line no-await-in-loop
+          await withUser(ENGINE, async (c) => {
+            const some = newIds.slice(from, from + 100);
+            if (some.length) await c.query('update candidates set import_id = $1, sourced_at = now() where id = any($2)', [importId, some]);
+            const dept = deptIds.slice(from, from + 100);
+            if (dept.length) await c.query('update candidates set pool_department = $1 where id = any($2)', [poolDepartment, dept]);
+            for (const m of theirMerges.slice(from, from + 100)) {
+              await c.query(
+                `insert into candidate_merge_logs (candidate_id, import_id, matched_on, incoming, filled, merged_by)
+                 values ($1,$2,$3,$4::jsonb,$5::jsonb,$6)`,
+                [m.candidateId, importId, m.matchedOn, JSON.stringify(m.incoming), JSON.stringify(m.filled), req.session.userId || null]);
+            }
+          });
+        }
+        await withUser(ENGINE, async (c) => c.query('update candidate_imports set created_count = $2, merged_count = $3 where id = $1',
+          [importId, imported.length, updated.length]));
+      };
+      const tieAsWeGo = !preview && !String((req.file && req.file.originalname) || '').startsWith('skipped rows again ');
+      if (tieAsWeGo) await recordUpload().catch((err) => console.error('[import] record not started:', err.message));
+
+      for (let from = 0; from < rows.length; from += 100) {
+        // eslint-disable-next-line no-await-in-loop
+        await withUser(req.session, async (c) => {
         for (let index = from; index < Math.min(from + 100, rows.length); index += 1) {
           const row = rows[index];
           if (!preview) await c.query('savepoint one_row');
@@ -949,7 +997,10 @@ export default function spreadsheetRoutes() {
             if (!preview) await c.query('release savepoint one_row');
           }
         }
-      });
+        });
+        // eslint-disable-next-line no-await-in-loop
+        if (tieAsWeGo && recorded) await attachSoFar().catch((err) => console.error('[import] batch not tied to the upload:', err.message));
+      }
 
       /* Several tabs: say which tab and row each person came from (their line number is the one in the stacked list). */
       if (origin) {
@@ -1085,52 +1136,14 @@ export default function spreadsheetRoutes() {
       // this fixes. candidate_portal_account() declines to make a second
       // account, and candidate_invited() declines to send a second set
       // of credentials, so nobody is written to twice.
-      /*
-       * The record of this upload, written as the engine because the
-       * audit tables are not directly writable by anybody (migration
-       * 0048). It is written AFTER the candidates, so an import that
-       * failed half way does not leave a row claiming it succeeded.
-       */
+      /* the upload's record: its final counts and left-out rows, and whoever the last batch brought */
       if (!preview) {
         try {
-          await withUser(ENGINE, async (c) => {
-            await c.query(
-              `insert into candidate_imports
-                 (id, filename, format, total_rows, created_count, merged_count,
-                  skipped_count, column_map, imported_by, recruiter_id, skipped_rows, pool_department)
-               values ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11::jsonb,$12)`,
-              [importId, (req.file && req.file.originalname) || null, format,
-               rows.length, imported.length, updated.length, skipped.length,
-               JSON.stringify(Object.entries(map).reduce((o, [f, i]) => {
-                 o[headerCells[i] || `Column ${i + 1}`] = f; return o;
-               }, {})),
-               req.session.userId || null,
-               req.session.role === 'recruiter' ? req.session.profileId : null,
-               JSON.stringify(skipped.slice(0, 5000)), poolDepartment]);
-
-            for (const m of merges) {
-              await c.query(
-                `insert into candidate_merge_logs
-                   (candidate_id, import_id, matched_on, incoming, filled, merged_by)
-                 values ($1,$2,$3,$4::jsonb,$5::jsonb,$6)`,
-                [m.candidateId, importId, m.matchedOn,
-                 JSON.stringify(m.incoming), JSON.stringify(m.filled),
-                 req.session.userId || null]);
-            }
-          });
-          /* 100 people to a transaction, so that others are served in between (one statement for thousands held the database for a minute and more) */
-          const newIds = imported.map((x) => x.id);
-          /* 0173: the department goes on everyone the list brought (new and already known) */
-          const deptIds = poolDepartment ? [...newIds, ...merges.map((m) => m.candidateId)] : [];
-          for (let from = 0; from < Math.max(newIds.length, deptIds.length); from += 100) {
-            // eslint-disable-next-line no-await-in-loop
-            await withUser(ENGINE, async (c) => {
-              const some = newIds.slice(from, from + 100);
-              if (some.length) await c.query('update candidates set import_id = $1, sourced_at = now() where id = any($2)', [importId, some]);
-              const dept = deptIds.slice(from, from + 100);
-              if (dept.length) await c.query('update candidates set pool_department = $1 where id = any($2)', [poolDepartment, dept]);
-            });
-          }
+          if (!recorded) await recordUpload();
+          await attachSoFar();
+          await withUser(ENGINE, async (c) => c.query(
+            'update candidate_imports set created_count = $2, merged_count = $3, skipped_count = $4, skipped_rows = $5::jsonb where id = $1',
+            [importId, imported.length, updated.length, skipped.length, JSON.stringify(skipped.slice(0, 5000))]));
         } catch (err) {
           /* The candidates are in. Losing the audit row is worth saying
              out loud and is not worth failing the import over. */
