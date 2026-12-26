@@ -6737,7 +6737,10 @@
 
         return '<tr>'
           + '<td><b>' + esc(x.name) + '</b>'
-            + '<div style="font-size:11.5px;color:var(--text-soft)">' + esc(x.email) + '</div></td>'
+            + '<div style="font-size:11.5px;color:var(--text-soft)">' + esc(x.email) + '</div>'
+            /* beside the name, where it is seen without scrolling the table sideways */
+            + (live ? '<button class="btn btn-primary btn-sm" style="margin-top:6px" onclick="TL.staff.loginAs(\'' + esc(x.id) + '\')">Open as recruiter</button>' : '')
+            + '</td>'
           + '<td>' + esc(x.employeeId || '—') + '</td>'
           + '<td>' + esc(x.department || '—')
             + '<div style="font-size:11.5px;color:var(--text-soft)">'
@@ -6752,7 +6755,6 @@
           + '<td class="row-actions" style="flex-wrap:wrap">'
             + '<button class="btn btn-ghost btn-sm" onclick="TL.staff.view(\'' + esc(x.id) + '\')">View</button>'
             + '<button class="btn btn-ghost btn-sm" onclick="TL.staff.edit(\'' + esc(x.id) + '\')">Edit</button>'
-            + '<button class="btn btn-primary btn-sm" onclick="TL.staff.loginAs(\'' + esc(x.id) + '\')">Login As Recruiter</button>'
             + '<button class="btn btn-ghost btn-sm" onclick="TL.staff.resetPassword(\'' + esc(x.id) + '\')">Reset Password</button>'
             + '<button class="btn btn-sm ' + (live ? 'btn-danger-ghost' : 'btn-ghost') + '"'
               + ' onclick="TL.staff.toggle(\'' + esc(x.id) + '\',' + (live ? 'false' : 'true') + ')">'
