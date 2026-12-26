@@ -7907,7 +7907,7 @@ mark.fcr-hl{background:#fff3a3;color:inherit;border-radius:3px;padding:0 1px}
           <span>Active ${activeLabel(c.profileActiveDaysAgo!=null?c.profileActiveDaysAgo:999)}</span>
           ${c.expectedCtc?`<span>₹${esc(c.expectedCtc)} LPA expected</span>`:''}
           ${job?`<span>Applied: ${esc(job.title)}${co?` — ${esc(co.name)}`:''}</span>`:''}
-          ${c.resumeFile?'<span title="Resume attached">📄 Resume</span>':'<span>No resume</span>'}
+          ${c.resumeFile?'<span title="Resume attached">📄 Resume</span>':`<button type="button" class="btn btn-ghost btn-sm" title="No file uploaded: a resume made from the profile details" onclick="event.stopPropagation();tlViewResume('${c.id}')">📄 Auto resume</button>`}
         </div>
         ${(c.recruiterComments||[]).map(cm=>`<div class="fcr-comment"><b>${esc(cm.tag)}</b> — ${esc(cm.text)} <span style="color:var(--text-soft)">(${esc(cm.by)}${cm.on?', '+esc(cm.on):''})</span></div>`).join('')}
         <div class="fcr2-foot">
@@ -8469,29 +8469,35 @@ mark.fcr-hl{background:#fff3a3;color:inherit;border-radius:3px;padding:0 1px}
   /* ---------- Resume view/download ---------- */
   function resumeHtml(c){
     const job=c.appliedJobId?DATA.jobById(c.appliedJobId):null;
+    /* built from what the profile holds, nothing written for the person: a section with nothing in it is left out */
+    const sec=(t,body)=>body?`<h2>${t}</h2>${body}`:'';
+    const skills=(c.skills||[]).concat(c.technicalSkills||[]).filter((v,i,a)=>v&&a.indexOf(v)===i);
+    const exp=String(c.exp||'').trim()||(c.expYears?c.expYears+' years':'');
+    const now=(c.title||c.currentCompany)?`<p><b>${esc(c.title||'')}</b>${c.title&&c.currentCompany?' — ':''}${esc(c.currentCompany||'')}</p>`:'';
+    const before=(c.previousCompanies||[]).length?`<p>Previously: ${c.previousCompanies.map(esc).join(', ')}</p>`:'';
+    const line=a=>a.filter(Boolean).map(esc).join(' · ');
     return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(c.name)} — Resume</title>
-      <style>body{font-family:Georgia,serif;max-width:760px;margin:40px auto;padding:0 24px;color:#1c2a3a;line-height:1.55}h1{margin:0;font-size:26px}h2{font-size:14px;text-transform:uppercase;letter-spacing:.08em;border-bottom:1px solid #ccd;padding-bottom:4px;margin:26px 0 8px}.sub{color:#51637a;margin-top:4px}.tag{display:inline-block;background:#eef2f7;border-radius:4px;padding:2px 8px;margin:2px;font-size:12px;font-family:Arial}</style></head><body>
+      <style>body{font-family:Georgia,serif;max-width:760px;margin:40px auto;padding:0 24px;color:#1c2a3a;line-height:1.55}h1{margin:0;font-size:26px}h2{font-size:14px;text-transform:uppercase;letter-spacing:.08em;color:#4338ca;border-bottom:1px solid #d9dcf5;padding-bottom:4px;margin:22px 0 8px}.sub{color:#5b6b82;font-size:14px}.tag{display:inline-block;border:1px solid #d9dcf5;border-radius:12px;padding:2px 10px;margin:0 6px 6px 0;font-size:13px}</style></head><body>
       <h1>${esc(c.name)}</h1>
-      <div class="sub">${esc(c.title||c.preferredRole||'')}${c.currentCompany?' · '+esc(c.currentCompany):''}</div>
-      <div class="sub">${esc(c.location||'')} · ${esc(c.exp||'')} experience · ${esc(c.email||'')} · ${esc(c.phone||'')}</div>
-      <h2>Summary</h2><p>${esc(c.summary||'—')}</p>
-      <h2>Skills</h2><p>${(c.skills||[]).concat(c.technicalSkills||[]).filter((v,i,a)=>a.indexOf(v)===i).map(s=>`<span class="tag">${esc(s)}</span>`).join('')}</p>
-      <h2>Experience</h2><p><b>${esc(c.title||'')}</b>${c.currentCompany?' — '+esc(c.currentCompany):''} (current)</p>
-      ${(c.previousCompanies||[]).length?`<p>Previously: ${c.previousCompanies.map(esc).join(', ')}</p>`:''}
-      ${(c.projects||[]).map(p=>`<p><b>${esc(p.name)}</b> — ${esc(p.desc)}</p>`).join('')}
-      <h2>Education</h2><p>${esc(c.education||'—')}</p>
-      ${(c.certifications||[]).length?`<h2>Certifications</h2><p>${c.certifications.map(esc).join('<br>')}</p>`:''}
-      ${job?`<h2>Applied via TeamLink</h2><p>${esc(job.title)} — ${esc((DATA.companyById(job.companyId)||{}).name||'')}</p>`:''}
+      <div class="sub">${line([c.title||c.preferredRole, c.currentCompany])}</div>
+      <div class="sub">${line([c.phone, c.email, c.location])}</div>
+      ${sec('Summary', c.summary?`<p>${esc(c.summary)}</p>`:'')}
+      ${sec('Skills', skills.length?`<p>${skills.map(x=>`<span class="tag">${esc(x)}</span>`).join('')}</p>`:'')}
+      ${sec('Experience', (exp?`<p>Total experience: ${esc(exp)}</p>`:'')+now+before)}
+      ${sec('Projects', (c.projects||[]).map(x=>`<p><b>${esc(x.name)}</b>${x.desc?' — '+esc(x.desc):''}</p>`).join(''))}
+      ${sec('Education', c.education?`<p>${esc(c.education)}</p>`:'')}
+      ${sec('Certifications', (c.certifications||[]).length?`<p>${c.certifications.map(esc).join('<br>')}</p>`:'')}
+      ${sec('Other details', [c.preferredLocation?`Preferred location: ${esc(c.preferredLocation)}`:'', c.noticePeriod?`Notice period: ${esc(c.noticePeriod)}`:''].filter(Boolean).map(x=>`<p>${x}</p>`).join(''))}
+      ${job?sec('Applied via TeamLink', `<p>${esc(job.title)} — ${esc((DATA.companyById(job.companyId)||{}).name||'')}</p>`):''}
       </body></html>`;
   }
   window.fcrResumeModal=function(){
     const sel=needSelection(); if(!sel) return;
     fcrModal(`<div class="fcr-modal-head"><h3>Resumes — ${sel.length} selected</h3><button class="btn btn-ghost btn-sm" onclick="fcrCloseModal()">✕</button></div>
       <div class="fcr-modal-body">
-        ${sel.map(c=>`<div class="fcr-modal-row"><span><b>${esc(c.name)}</b> <span style="color:var(--text-soft)">· ${esc(c.resumeFile||'No resume on file')}</span></span>
-          ${c.resumeFile?`<span style="display:flex;gap:6px"><button class="btn btn-ghost btn-sm" onclick="fcrViewResume('${c.id}')">View</button><button class="btn btn-primary btn-sm" onclick="fcrDownloadResume('${c.id}')">Download</button></span>`:'<span class="badge badge-neutral">No resume</span>'}
-        </div>`).join('')}
-        <div style="display:flex;gap:8px;margin-top:14px"><button class="btn btn-primary" onclick="fcrDownloadAllResumes()">Download all available</button><button class="btn btn-ghost" onclick="fcrCloseModal()">Close</button></div>
+        ${sel.map(c=>`<div class="fcr-modal-row"><span><b>${esc(c.name)}</b> <span style="color:var(--text-soft)">· ${esc(c.resumeFile||'made from profile details')}</span></span>
+          <span style="display:flex;gap:6px"><button class="btn btn-ghost btn-sm" onclick="fcrViewResume('${c.id}')">View</button><button class="btn btn-primary btn-sm" onclick="fcrDownloadResume('${c.id}')">Download</button></span></div>`).join('')}
+        <div style="display:flex;gap:8px;margin-top:14px"><button class="btn btn-primary" onclick="fcrDownloadAllResumes()">Download all</button><button class="btn btn-ghost" onclick="fcrCloseModal()">Close</button></div>
       </div>`);
   };
   window.fcrViewResume=function(id){
@@ -8507,8 +8513,8 @@ mark.fcr-hl{background:#fff3a3;color:inherit;border-radius:3px;padding:0 1px}
     document.body.appendChild(a); a.click(); a.remove();
   };
   window.fcrDownloadAllResumes=function(){
-    const withResume=selectedCandidates().filter(c=>c.resumeFile);
-    if(!withResume.length){ toast('None of the selected candidates has a resume on file','⚠️'); return; }
+    const withResume=selectedCandidates();
+    if(!withResume.length){ toast('Select candidates first','⚠️'); return; }
     withResume.forEach((c,i)=>setTimeout(()=>fcrDownloadResume(c.id),i*250));
     toast(`Downloading ${withResume.length} resume${withResume.length===1?'':'s'}`,'📄');
   };
