@@ -3596,7 +3596,7 @@ const NAV_CONFIG = {
     ['interviews','Interviews','🗓️'],['status','Hiring Status','📈'],['reports','Reports','📊'],
   ],
   admin: [
-    ['users','Users','👥'],['candidates','Candidates','🧑‍🎓'],['recruiters','Recruiters','🧑‍💼'],['clients','Clients','🏢'],
+    ['users','Dashboard','👥'],['candidates','Candidates','🧑‍🎓'],['recruiters','Recruiters','🧑‍💼'],['clients','Clients','🏢'],
     ['jobs','Jobs','💼'],['applications','Applications','📬'],['interviews','Interviews','🗓️'],
     ['ai-settings','AI Settings','⚙️'],['notification-settings','Notification Settings','🔔'],['reports','Reports','📊'],['analytics','Analytics','📈'],
   ],
@@ -6161,10 +6161,10 @@ function pageAdminDash(section){
     content = `
     <div class="stat-row">${statTile('Total users', users.length)}${statTile(hr?'Present HRs':'Recruiters', staff.length)}${statTile('Clients', DATA.clients.length)}${statTile('Admins', 1)}</div>
     ${panel}
-    <div class="panel"><div class="panel-head"><div><h2>All platform users</h2>${hr?'<div class="desc">HR staff as HRMS has them now. People who left are not listed; their imported candidates stay.</div>':''}</div></div><div class="panel-body pad0"><div class="tbl-wrap"><table class="data">
+    ${hr?'':`<div class="panel"><div class="panel-head"><div><h2>All platform users</h2>${hr?'<div class="desc">HR staff as HRMS has them now. People who left are not listed; their imported candidates stay.</div>':''}</div></div><div class="panel-body pad0"><div class="tbl-wrap"><table class="data">
       <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Company</th><th>Status</th></tr></thead>
       <tbody>${users.map(u=>`<tr><td><div class="cell-person"><div class="avatar">${esc(initials(u.name))}</div><b>${esc(u.name)}</b></div></td><td style="font-size:12.5px">${esc(u.email)}</td><td><span class="badge badge-brand">${esc(u.role)}</span></td><td>${esc(u.company)}</td><td><span class="badge badge-ok">Active</span></td></tr>`).join('')}</tbody>
-    </table></div></div></div>`;
+    </table></div></div></div>`}`;
   }
 
   else if(section==='candidates'){

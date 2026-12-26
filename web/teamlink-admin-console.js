@@ -36,7 +36,7 @@
   window.__tlAdminConsole = true;
 
   var GROUPS = [
-    { key: 'users', label: 'Users', icon: '👥', tabs: [['users', 'Users']] },
+    { key: 'users', label: 'Dashboard', icon: '👥', tabs: [['users', 'Dashboard']] },
     { key: 'recruiters', label: 'Recruiters & Teams', icon: '🧑‍💼', tabs: [['recruiters', 'Recruiters'], ['teams', 'Teams']] },
     { key: 'jobs', label: 'Jobs', icon: '💼', tabs: [['jobs', 'Jobs'], ['applications', 'Applications'], ['interviews', 'Interviews'], ['quick-filters', 'Quick Filters'], ['job-match', 'Job Match Emails']] },
     { key: 'reports', label: 'Reports & Audit Log', icon: '📊', tabs: [['reports', 'Reports'], ['analytics', 'Analytics'], ['audit-log', 'Audit Log'], ['delivery-monitor', 'Delivery Monitor']] },

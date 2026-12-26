@@ -6675,9 +6675,20 @@
     }).then(function () { joinedPaint(); staffPaint(); });
   }
 
+  function presentLoad() {
+    return api.get('/teamlink/team-imports?from=&to=').then(function (r) {
+      if (!r || !r.present) return;
+      var set = {};
+      (r.people || []).forEach(function (p) { set[String(p.email || '').toLowerCase()] = 1; });
+      TL.staff.present = set;
+      staffPaint();
+    }, function () { /* the whole list stays */ });
+  }
+
   TL.staff.refresh = function () {
     joinedPaint();
     joinedLoad();
+    presentLoad();
     return api.get('/staff/recruiters').then(function (r) {
       TL.staff.list = r.recruiters || [];
       staffPaint();
@@ -6691,7 +6702,12 @@
 
   function staffVisible() {
     var q = String(TL.staff.q || '').trim().toLowerCase();
+    var seen = {};
     return TL.staff.list.filter(function (x) {
+      /* only the people HRMS has today, one row each */
+      var mail = String(x.email || '').trim().toLowerCase();
+      if (TL.staff.present && !TL.staff.present[mail]) return false;
+      if (mail) { if (seen[mail]) return false; seen[mail] = 1; }
       if (TL.staff.dept && String(x.department || '') !== TL.staff.dept) return false;
       if (TL.staff.status && x.loginStatus !== TL.staff.status) return false;
       if (!q) return true;
@@ -7006,7 +7022,7 @@
 
     return '<div class="panel" data-tl-staff="1">'
       + '<div class="panel-head"><div><h2>Recruiter Management</h2>'
-        + '<div class="desc">Every recruiter, their desk, and their login</div></div>'
+        + '<div class="desc">Everyone HRMS has today: their desk, their joinings and their login</div></div>'
         + '<button class="btn btn-primary btn-sm" style="margin-left:auto"'
         + ' onclick="TL.staff.add()">＋ Add Recruiter</button></div>'
       + '<div class="panel-body" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'
