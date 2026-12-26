@@ -6149,7 +6149,7 @@ function pageAdminDash(section){
   let content='';
 
   if(section==='users'){
-    const panel = (window.tlLoginPanel ? window.tlLoginPanel() : '') + (window.tlTeamPanel ? window.tlTeamPanel({ id:'admin' }) : '');
+    const panel = (window.tlLoginPanel ? window.tlLoginPanel() : '') + (window.tlTeamPanel ? window.tlTeamPanel({ id:'admin' }) : '') + (window.tlAvailabilityBlock ? window.tlAvailabilityBlock() : '');
     const td = window.__rhTeam && window.__rhTeam.me==='admin' && window.__rhTeam.d;
     const hr = td && td.present ? new Set((td.people||[]).map(p=>p.email)) : null;
     const staff = hr ? DATA.recruiters.filter(r=>hr.has(String(r.email||'').toLowerCase())) : DATA.recruiters;
@@ -12506,7 +12506,7 @@ a.rec-nav-link{text-decoration:none}
         <button class="btn btn-primary btn-sm" style="margin-left:auto" onclick="tpMine()">See them</button>
         <button class="btn btn-ghost btn-sm" onclick="tpInterested()">Interested candidates</button></div>`:''}${(function(){const sum=k=>team.reduce((t,p)=>t+(Number(p[k])||0),0), n=v=>v.toLocaleString('en-IN');
         const hue=['#4f46e5','#0891b2','#0f9d6e','#d97706','#dc2626','#7c3aed','#db2777'];
-        return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px">${[['Files','files','files'],['Rows imported','rows','files'],['New','created','new'],['Already there','merged','already'],['Skipped','skipped','skipped'],['Shine mail','shine','shine'],['Naukri mail','naukri','naukri']].map(([l,k,kind],ix)=>`<div style="cursor:pointer;border:1px solid var(--line,#e5e7eb);border-left:4px solid ${hue[ix]};border-radius:14px;padding:12px 16px;background:#fff;box-shadow:0 1px 3px rgba(16,24,40,.06)" title="See the details" onclick="${team.every(p=>p.open!==false)?`tlDetail('${kind}','','${l}')`:''}"><div style="font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--text-soft)">${l}</div><div style="font-size:28px;font-weight:800;color:${hue[ix]}">${n(sum(k))}</div><div style="font-size:11.5px;color:var(--text-soft)">${team.every(p=>p.open!==false)?'click to see':'all recruiters'}</div></div>`).join('')}</div>`;})()}<div class="tbl-wrap"><table class="data"><thead><tr><th>Name</th><th>New</th><th>Already there</th><th>Skipped</th><th>Rows</th><th>Files</th><th>Position</th><th>Department</th><th>Shine mail</th><th>Naukri mail</th><th>Sent to ATS</th><th>Joined</th></tr></thead>
+        return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px">${d.total!=null?`<div style="grid-column:1/-1;border:1px solid var(--line,#e5e7eb);border-left:4px solid #111827;border-radius:14px;padding:12px 16px;background:#fff;box-shadow:0 1px 3px rgba(16,24,40,.06)"><div style="font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--text-soft)">Total candidates in Job Portal</div><div style="font-size:32px;font-weight:800">${n(Number(d.total)||0)}</div><div style="font-size:11.5px;color:var(--text-soft)">each person once: imported, applied and from job mail</div></div>`:''}${[['Files','files','files'],['Rows imported','rows','files'],['New','created','new'],['Already there','merged','already'],['Skipped','skipped','skipped'],['Shine mail','shine','shine'],['Naukri mail','naukri','naukri']].map(([l,k,kind],ix)=>`<div style="cursor:pointer;border:1px solid var(--line,#e5e7eb);border-left:4px solid ${hue[ix]};border-radius:14px;padding:12px 16px;background:#fff;box-shadow:0 1px 3px rgba(16,24,40,.06)" title="See the details" onclick="${team.every(p=>p.open!==false)?`tlDetail('${kind}','','${l}')`:''}"><div style="font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--text-soft)">${l}</div><div style="font-size:28px;font-weight:800;color:${hue[ix]}">${n(sum(k))}</div><div style="font-size:11.5px;color:var(--text-soft)">${team.every(p=>p.open!==false)?'click to see':'all recruiters'}</div></div>`).join('')}</div>`;})()}<div class="tbl-wrap"><table class="data"><thead><tr><th>Name</th><th>New</th><th>Already there</th><th>Skipped</th><th>Rows</th><th>Files</th><th>Position</th><th>Department</th><th>Shine mail</th><th>Naukri mail</th><th>Sent to ATS</th><th>Joined</th></tr></thead>
       <tbody>${team.map(p=>`<tr><td><b>${esc(p.name)}</b></td><td>${tlNum(p,'new','New',p.created)}</td><td>${tlNum(p,'already','Already there',p.merged)}</td><td>${tlNum(p,'skipped','Skipped',p.skipped)}</td><td>${tlNum(p,'files','Rows imported',p.rows)}</td><td>${tlNum(p,'files','Files',p.files)}</td><td>${esc(p.position||'—')}</td><td>${esc(p.department||'—')}</td><td>${tlNum(p,'shine','Shine mail',p.shine)}</td><td>${tlNum(p,'naukri','Naukri mail',p.naukri)}</td><td>${tlNum(p,'sent','Sent to ATS',p.sent)}</td><td>${p.joined===null?'—':p.joined}</td></tr>`).join('')}</tbody></table></div>
       ${(function(){
         const why={}; /* one chip per kind of problem: the value quoted inside a reason (a phone number, say) is left off */
@@ -12675,7 +12675,7 @@ a.rec-nav-link{text-decoration:none}
     },()=>{ if(btn) btn.disabled=false; msg.textContent='The import did not finish. Check the numbers on the dashboard before trying again.'; });
   };
   window.tlNum=function(p,kind,label,v){
-    return Number(v)&&p.open!==false?`<a href="javascript:void(0)" onclick="tlDetail('${kind}','${esc(p.id)}','${label}')">${v}</a>`:v;
+    return Number(v)&&p.open!==false&&!p.other?`<a href="javascript:void(0)" onclick="tlDetail('${kind}','${esc(p.id)}','${label}')">${v}</a>`:v;
   };
   window.tlDetail=function(kind,person,label){
     const show=body=>fcrModal(`<div style="padding:18px 20px"><div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><h3 style="margin:0">${esc(label)}</h3><span style="flex:1"></span><button class="btn btn-ghost btn-sm" onclick="fcrCloseModal()">Close</button></div>${body}</div>`);
@@ -20094,14 +20094,41 @@ window.TL_BUILD='2026-09-16 20:30 UTC';
     var left=12;
     function once(){
       return fetch(url,opts).then(function(r){
-        if((r.status===502||r.status===503||r.status===504)&&left>0){ left--; return new Promise(function(ok){ setTimeout(ok,7500); }).then(once); }
+        if((r.status===502||r.status===503||(r.status===504&&!(opts&&opts.noRepeat)))&&left>0){ left--; return new Promise(function(ok){ setTimeout(ok,7500); }).then(once); }
         return r;
       },function(err){
-        if(left>0){ left--; return new Promise(function(ok){ setTimeout(ok,7500); }).then(once); }
+        if(left>0&&!(opts&&opts.noRepeat)){ left--; return new Promise(function(ok){ setTimeout(ok,7500); }).then(once); }
         throw err;
       });
     }
     return once();
+  };
+
+  /* THE IMPORT UPLOAD (founder 2026-12-26: "fail avakudadhu; fail ayithe reason ravali"). Through the portal's own address (under /jobs the server
+     waits 5 minutes; plain /api gave up at 60 seconds), never sent again while the server may still be working on it, and every failure says why. */
+  window.tlImportSend=function(fd,headers){
+    var url=((window.TL&&window.TL.apiBase)||window.TL_API_BASE||'/api')+'/candidates/import';
+    function why(status){
+      if(status===504||status===408) return 'The server took too long to answer (error '+status+'). The file may still be going in: wait 5 minutes, look at your candidates, and only then upload it again.';
+      if(status===502||status===503) return 'The server was restarting or busy (error '+status+'). Try again after 2 minutes.';
+      if(status===413) return 'The file is too big to upload (error 413). Split it into smaller files and upload them one by one.';
+      if(status===401||status===419) return 'You have been signed out (error '+status+'). Sign in again and upload the file.';
+      if(status===403) return 'The server did not allow this upload (error 403). Reload the page, sign in again and retry.';
+      return 'The server could not finish the import (error '+status+').';
+    }
+    return window.tlRetryFetch(url,{method:'POST',body:fd,credentials:'include',headers:headers,noRepeat:true}).then(function(r){
+      return r.text().then(function(t){
+        var b=null; try{ b=JSON.parse(t); }catch(e){}
+        if(r.ok&&b) return {ok:true,b:b};
+        var e=(b&&b.error)||{}, said=(b&&b.message)||e.message||(typeof e==='string'?e:'');
+        if(!said||r.status>=500) said=why(r.status)+(e.reference||(b&&b.reference)?' Reference: '+(e.reference||b.reference)+'.':'');
+        return {ok:false,b:{message:said,error:{message:said,code:e.code||('HTTP_'+r.status)}}};
+      });
+    },function(){
+      var said=navigator.onLine===false?'Your computer is not connected to the internet. Connect and upload the file again.'
+        :'The connection to the server dropped before it answered. The file may still be going in: wait 5 minutes, look at your candidates, and only then upload it again.';
+      return {ok:false,b:{message:said,error:{message:said,code:'NETWORK'}}};
+    });
   };
 
   /* restore the session before the first paint */
@@ -30469,8 +30496,7 @@ table.data td .tl-af b{white-space:normal}
       if(m) headers['x-csrf-token'] = decodeURIComponent(m[1]);
     }catch(e){}
 
-    window.tlRetryFetch('/api/candidates/import', { method:'POST', body:fd, credentials:'include', headers:headers })
-      .then(function(r){ return r.json().then(function(b){ return { ok:r.ok, b:b }; }); })
+    window.tlImportSend(fd, headers)
       .then(function(out){
         w.busy = false;
         if(!out.ok){
@@ -30924,21 +30950,20 @@ table.data td .tl-af b{white-space:normal}
       if(m) headers['x-csrf-token'] = decodeURIComponent(m[1]);
     }catch(e){}
 
-    window.tlRetryFetch('/api/candidates/import', { method:'POST', body:fd, credentials:'include', headers:headers })
-      .then(function(r){ return r.json().then(function(b){ return { ok:r.ok, b:b }; }); })
+    window.tlImportSend(fd, headers)
       .then(function(out){
         w.busy = false;
         if(!out.ok){
-          w.error = (out.b && (out.b.message || out.b.error)) || 'The import failed.';
+          w.error = 'Import failed: ' + ((out.b && out.b.message) || 'the server gave no reason.');
           iwPaint(); return;
         }
         w.result = out.b;
         w.step = 4;
         window.__rhTeam = null;
         iwPaint();
-      }, function(){
+      }, function(err){
         w.busy = false;
-        w.error = 'The import failed.';
+        w.error = 'Import failed while showing the result: ' + String((err && err.message) || err);
         iwPaint();
       });
   };

@@ -560,21 +560,9 @@
 
   function loadReport() { loadSummary(); if (AV.view) loadList(); }
 
+  /* The Admin has no separate Availability page (founder 2026-12-26): its cards and list sit on the Dashboard, which asks for this block. */
   function installAdmin() {
-    try {
-      var nav = (typeof NAV_CONFIG !== 'undefined' && NAV_CONFIG.admin) || null;
-      if (nav && !nav.some(function (n) { return n[0] === 'availability'; })) nav.push(['availability', 'Availability', '🟢']);
-    } catch (e) { /* reachable by URL */ }
-    var prev = window.pageAdminDash;
-    if (typeof prev !== 'function' || prev.__tlav) return;
-    var next = function (section) {
-      if (section !== 'availability') return prev.apply(this, arguments);
-      return typeof window.dashShell === 'function'
-        ? window.dashShell('admin', 'availability', 'Candidate Availability', 'Admin · TeamLink Platform', adminPage())
-        : adminPage();
-    };
-    next.__tlav = true;
-    window.pageAdminDash = next;
+    window.tlAvailabilityBlock = adminPage;
   }
 
   /* ------------------------------------------------------------------ *
@@ -595,9 +583,11 @@
           if (!document.getElementById('tlavMe')) paintMine();
         }
         if (isStaff()) { paintFilter(); paintRows(); }
-        if (hsh.indexOf('#/admin/availability') === 0) {
-          var host = document.getElementById('tlavAdmin');
-          if (host && !host.getAttribute('data-loaded')) { host.setAttribute('data-loaded', '1'); loadReport(); }
+        var host = document.getElementById('tlavAdmin');
+        /* the dashboard is redrawn often: ask the server again at most once a minute, else the numbers already here are shown */
+        if (host && !host.getAttribute('data-loaded')) {
+          host.setAttribute('data-loaded', '1');
+          if (!AV.loadedAt || Date.now() - AV.loadedAt > 60000) { AV.loadedAt = Date.now(); loadReport(); }
         }
       } catch (e) { /* cosmetic; the server enforces */ }
     }, 40);

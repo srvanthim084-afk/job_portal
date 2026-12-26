@@ -430,6 +430,24 @@ export function interestOf(v) {
   return negated ? 'not' : 'interested';
 }
 
+/* "sravanthi98e98347@gmail.com" -> "Sravanthi"; '' when the address holds no name. */
+export function nameFromEmail(email) {
+  const words = String(email || '').split('@')[0].toLowerCase().split(/[^a-z]+/)
+    .filter((w) => w.length >= 3 && !/^(info|admin|mail|gmail|email|test|resume|jobs?|career|contact|office|sales)$/.test(w));
+  return words.slice(0, 3).map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
+}
+
+/* Saving imports take turns (a preview writes nothing and does not wait), so two uploads of one file cannot add the same people twice. */
+let importTurn = Promise.resolve();
+const oneSaveAtATime = (fn) => async (req, res, next) => {
+  if (String(req.body?.preview || '') === 'true' || req.body?.preview === true) return fn(req, res, next);
+  let done;
+  const before = importTurn;
+  importTurn = new Promise((ok) => { done = ok; });
+  await before;
+  try { return await fn(req, res, next); } finally { done(); }
+};
+
 export default function spreadsheetRoutes() {
   const r = Router();
 
@@ -453,7 +471,7 @@ export default function spreadsheetRoutes() {
    * with no detail is useless when the file had 50 rows.
    */
   r.post('/candidates/import', requireAuth(), requireRole('recruiter', 'bde', 'admin'),
-    upload.single('file'), wrap(async (req, res) => {
+    upload.single('file'), wrap(oneSaveAtATime(async (req, res) => {
       let rows;
       let format;
       // a workbook with several tabs: which ones were read, and where each stacked row came from (see stackSheets)
@@ -678,18 +696,25 @@ export default function spreadsheetRoutes() {
             : undefined);
       };
 
-      await withUser(req.session, async (c) => {
-        for (const [index, row] of rows.entries()) {
+      /* 100 rows to a transaction: the embedded database has one connection, and a long import held it so that everybody else
+         (and other imports) failed with "timeout exceeded". A row that cannot be saved is listed with the reason; the rest go in. */
+      for (let from = 0; from < rows.length; from += 100) await withUser(req.session, async (c) => {
+        for (let index = from; index < Math.min(from + 100, rows.length); index += 1) {
+          const row = rows[index];
+          if (!preview) await c.query('savepoint one_row');
+          try {
           // A row whose name and phone were typed into each other's column ("7095118830" | "Bhargavi"): put each back where it belongs.
           if (map.name !== undefined && map.phone !== undefined) {
             const n0 = String(row[map.name] == null ? '' : row[map.name]).trim();
             const p0 = String(row[map.phone] == null ? '' : row[map.phone]).trim();
             if (n0 && p0 && cleanPhone(n0).phone && !cleanPhone(p0).phone && !notAName(p0)) { row[map.name] = p0; row[map.phone] = n0; }
           }
-          const name = at(row, 'name');
+          let name = at(row, 'name');
           const email = extractEmail(at(row, 'email'));
           const phoneRead = cleanPhone(at(row, 'phone'));
           const phone = phoneRead.phone;
+          /* No usable name but a way to reach them: the name is taken from the email (founder 2026-12-26), else "Name not given". */
+          if ((email || phone) && notAName(name)) name = nameFromEmail(email) || 'Name not given';
           const line = index + (header ? 2 : 1);
 
           /*
@@ -914,6 +939,15 @@ export default function spreadsheetRoutes() {
           imported.push({ line, id, name, email: fields.email, phone: fields.phone });
           if (interest === 'interested') { interestedRows++; interestedIds.add(id); interestById.set(id, 'interested'); }
           else if (interest === 'not') { notInterestedRows++; interestById.set(id, 'not_interested'); }
+          } catch (err) {
+            if (preview) throw err;
+            await c.query('rollback to savepoint one_row');
+            console.error('[import] one row not saved:', err.message);
+            skipped.push({ line: index + (header ? 2 : 1), name: at(row, 'name') || undefined,
+              reason: `could not be saved: ${String(err.message || err).slice(0, 160)}`, raw: rawCells(row) });
+          } finally {
+            if (!preview) await c.query('release savepoint one_row');
+          }
         }
       });
 
@@ -1074,18 +1108,6 @@ export default function spreadsheetRoutes() {
                req.session.role === 'recruiter' ? req.session.profileId : null,
                JSON.stringify(skipped.slice(0, 5000)), poolDepartment]);
 
-            if (imported.length) {
-              await c.query(
-                `update candidates set import_id = $1, sourced_at = now()
-                  where id = any($2)`,
-                [importId, imported.map((x) => x.id)]);
-            }
-            /* 0173: the department goes on everyone the list brought (new and already known) */
-            if (poolDepartment) {
-              await c.query('update candidates set pool_department = $1 where id = any($2)',
-                [poolDepartment, [...imported.map((x) => x.id), ...merges.map((m) => m.candidateId)]]);
-            }
-
             for (const m of merges) {
               await c.query(
                 `insert into candidate_merge_logs
@@ -1096,6 +1118,19 @@ export default function spreadsheetRoutes() {
                  req.session.userId || null]);
             }
           });
+          /* 100 people to a transaction, so that others are served in between (one statement for thousands held the database for a minute and more) */
+          const newIds = imported.map((x) => x.id);
+          /* 0173: the department goes on everyone the list brought (new and already known) */
+          const deptIds = poolDepartment ? [...newIds, ...merges.map((m) => m.candidateId)] : [];
+          for (let from = 0; from < Math.max(newIds.length, deptIds.length); from += 100) {
+            // eslint-disable-next-line no-await-in-loop
+            await withUser(ENGINE, async (c) => {
+              const some = newIds.slice(from, from + 100);
+              if (some.length) await c.query('update candidates set import_id = $1, sourced_at = now() where id = any($2)', [importId, some]);
+              const dept = deptIds.slice(from, from + 100);
+              if (dept.length) await c.query('update candidates set pool_department = $1 where id = any($2)', [poolDepartment, dept]);
+            });
+          }
         } catch (err) {
           /* The candidates are in. Losing the audit row is worth saying
              out loud and is not worth failing the import over. */
@@ -1190,7 +1225,7 @@ export default function spreadsheetRoutes() {
         sentToAts,
         detail: { imported, updated, skipped },
       });
-    }));
+    })));
 
   /**
    * GET /api/ai-calling/export?jobId=&campaignId=
