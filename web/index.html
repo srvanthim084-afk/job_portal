@@ -1428,7 +1428,7 @@ function afterRender(){
     const form = document.getElementById('registerForm');
     const watched = ['regName','regMobile','regLocation','regEmail','regPassword',
       'regCompany','regDesignation','regTotalExp','regQualification','regSkills',
-      'regPrefLocation','regConsentTerms','regConsentResume'];
+      'regPrefLocation','regConsentTerms','regConsentResume','regConsentWhatsapp'];
     watched.forEach(id=>{
       const el = document.getElementById(id);
       if(!el) return;
@@ -1502,7 +1502,7 @@ function siteFooter(){
   <footer class="site-footer">
     <div class="wrap">
       <div><b style="font-family:var(--font-display);font-weight:800">TeamLink</b> · AI-powered hiring, end to end.</div>
-      <div>Prototype build · sample data only · © 2026 TeamLink</div>
+      <div>TeamLink · © 2026 TeamLink</div>
     </div>
   </footer>`;
 }
@@ -3065,6 +3065,7 @@ function validateRegisterForm(){
   const prefLocation = (document.getElementById('regPrefLocation')?.value||'').trim();
   const c1 = !!document.getElementById('regConsentTerms')?.checked;
   const c2 = !!document.getElementById('regConsentResume')?.checked;
+  const c3 = !!document.getElementById('regConsentWhatsapp')?.checked;   /* all three lines are needed (founder 2026-12-28) */
 
   const mobileErr = document.getElementById('regMobileErr'); if(mobileErr) mobileErr.classList.toggle('show', mobileDigits.length>0 && !mobileValid);
   const pwErr = document.getElementById('regPasswordErr'); if(pwErr) pwErr.classList.toggle('show', password.length>0 && !passwordValid);
@@ -3076,7 +3077,7 @@ function validateRegisterForm(){
 
   const valid = Boolean(
     name && mobileValid && location && emailValid && passwordValid &&
-    expSectionValid && qualification && skills && prefsOk && c1 && c2
+    expSectionValid && qualification && skills && prefsOk && c1 && c2 && c3
   );
   const btn = document.getElementById('regSubmitBtn');
   if(btn){
@@ -3551,7 +3552,7 @@ function pageRegisterCandidate(){
         <div class="panel-body">
           <label class="consent-row"><input type="checkbox" id="regConsentTerms" onchange="validateRegisterForm()"><span>I agree to TeamLink Terms &amp; Privacy Policy *</span></label>
           <label class="consent-row"><input type="checkbox" id="regConsentResume" onchange="validateRegisterForm()"><span>I consent to resume processing for recruitment *</span></label>
-          <label class="consent-row" style="margin-bottom:0"><input type="checkbox" id="regConsentWhatsapp"><span>Send me relevant job notifications on WhatsApp</span></label>
+          <label class="consent-row" style="margin-bottom:0"><input type="checkbox" id="regConsentWhatsapp" required onchange="validateRegisterForm()"><span>Send me relevant job notifications on WhatsApp *</span></label>
         </div>
       </div>
 
@@ -13759,16 +13760,16 @@ a.rec-nav-link{text-decoration:none}
     const d=counts();
     if(tab==='new'){
       const rows=d.items.filter(x=>!x.viewed);
-      return rows.length?rows.map(x=>cardHtml(x,expanded)).join(''):`<div class="ic-empty">No new interested candidates right now.</div>`;
+      return rows.length?rows.slice(0,100).map(x=>cardHtml(x,expanded)).join(''):`<div class="ic-empty">No new interested candidates right now.</div>`;
     }
     if(tab==='viewed'){
       const rows=d.items.filter(x=>x.viewed);
-      return rows.length?rows.map(x=>cardHtml(x,expanded)).join(''):`<div class="ic-empty">You haven't opened any of these profiles yet.</div>`;
+      return rows.length?rows.slice(0,100).map(x=>cardHtml(x,expanded)).join(''):`<div class="ic-empty">You haven't opened any of these profiles yet.</div>`;
     }
     /* All — grouped by the real job requirement they showed interest in */
     if(!d.items.length) return `<div class="ic-empty">No candidates have shown interest in your jobs yet.</div>`;
     const groups={};
-    d.items.forEach(x=>{ (groups[x.j.id]=groups[x.j.id]||{j:x.j,rows:[]}).rows.push(x); });
+    d.items.slice(0,100).forEach(x=>{ (groups[x.j.id]=groups[x.j.id]||{j:x.j,rows:[]}).rows.push(x); });
     return Object.values(groups).map(g=>{
       const j=g.j;
       const latest=g.rows[0]?g.rows[0].when:'—';
@@ -13791,7 +13792,7 @@ a.rec-nav-link{text-decoration:none}
           <button class="ic-ico" title="Close" onclick="icClose()">✕</button>
         </div>
         <div class="ic-tabs">${tab('new','New',d.fresh)}${tab('viewed','Viewed',d.viewed)}${tab('all','All',d.all)}</div>
-        <div class="ic-body" id="icBody">${listHtml(t,false)}</div>
+        <div class="ic-body" id="icBody">${STATE.ic.open?listHtml(t,false):''}</div>
         <div class="ic-foot"><span style="font-size:11.5px;color:var(--text-soft)">${d.all} interested candidate${d.all===1?'':'s'}</span><button class="ic-link" onclick="icExpand()">Expanded View ↗</button></div>
       </div>
       <button class="fab" title="Interested Candidates" onclick="icToggle(event)">🧑‍🤝‍🧑${d.fresh?`<span class="fab-count">${d.fresh}</span>`:''}</button>
@@ -13868,7 +13869,9 @@ a.rec-nav-link{text-decoration:none}
 (function(){
   'use strict';
   const KEY='teamlink_applied_on_v1';
-  const RJ=()=>{ try{ const v=JSON.parse(localStorage.getItem(KEY)); return (v&&typeof v==='object')?v:{}; }catch(e){ return {}; } };
+  /* read once and remembered while the saved text is unchanged: parsing it for every application froze the page */
+  let lastRaw, lastStore;
+  const RJ=()=>{ try{ const raw=localStorage.getItem(KEY); if(raw===lastRaw&&lastStore) return lastStore; const v=JSON.parse(raw); lastRaw=raw; lastStore=(v&&typeof v==='object')?v:{}; return lastStore; }catch(e){ return {}; } };
   const WJ=v=>{ try{ localStorage.setItem(KEY,JSON.stringify(v)); }catch(e){} };
   const iso=d=>new Date(d).toISOString().slice(0,10);
   const daysAgo=n=>iso(Date.now()-Number(n)*86400000);
@@ -14199,10 +14202,20 @@ a.rec-nav-link{text-decoration:none}
     });
   };
   /* a candidate can have several applications — rank them by their LATEST one */
+  /* one pass over the list, remembered for that list: walking every application for every candidate froze the page */
+  const byCandidate=new WeakMap();
+  const appsOf=(apps,id)=>{
+    let m=byCandidate.get(apps);
+    if(!m||m.n!==apps.length){
+      m={n:apps.length,map:new Map()};
+      apps.forEach(a=>{ if(!a) return; const l=m.map.get(a.candidateId); if(l) l.push(a); else m.map.set(a.candidateId,[a]); });
+      byCandidate.set(apps,m);
+    }
+    return m.map.get(id)||[];
+  };
   window.latestAppFor=function(cand,apps){
     let best=null,bt=-1;
-    (apps||[]).forEach(a=>{
-      if(!a||a.candidateId!==cand.id) return;
+    appsOf(apps||[],cand.id).forEach(a=>{
       const t=appTimeMs(a,cand);
       if(t>=bt){ bt=t; best=a; }
     });
@@ -25994,6 +26007,9 @@ table.data td .tl-af b{white-space:normal}
   function expState(){
     try{
       if(typeof DATA==='undefined' || !DATA.candidates) return;
+      /* with this many people the copy cannot fit in the browser's storage (about 5 MB), and building it on every redraw
+         froze the page for seconds (founder 2026-12-28, "This page isn't responding") */
+      if(DATA.candidates.length>5000) return;
       var cands={}, apps=[], seen={};
       DATA.candidates.forEach(function(c){
         cands[c.id] = {
