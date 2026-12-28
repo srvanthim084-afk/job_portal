@@ -126,7 +126,7 @@ export async function sendRegistrationMessage(candidateId, kind) {
   let result;
   try {
     result = await providers.email.send({
-      to: target.email, subject: msg.subject, html: msg.html, text: msg.text,
+      to: target.email, subject: msg.subject, html: msg.html, text: msg.text, type: kind,
       vars: {
         to_name: target.name, candidate_name: target.name, candidate_email: target.email,
         candidate_id: target.candidate_code,

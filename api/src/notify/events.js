@@ -177,6 +177,7 @@ async function send(session, event, ctx) {
     try {
       result = await provider.send({
         to,
+        type: event,
         // Only email has templates; the others ignore it.
         templateId: channel === 'email' ? templateId || undefined : undefined,
         // Named variables for a template that greets by name or quotes

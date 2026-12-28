@@ -16,7 +16,9 @@ import { config } from '../config.js';
 
 const ENGINE = { userId: '', role: 'admin' };
 const HOUR_MS = 3_600_000;
-const PRIORITY = { otp: 3, password_reset: 2 };
+/* 'welcome' and 'APPLICATION_SUBMITTED': the candidate is waiting for these, so they go before alerts and digests
+   (founder 2026-12-28: "register ayinappudu, apply chesinappudu mail ravadam ledhu") */
+const PRIORITY = { otp: 3, password_reset: 2, welcome: 1, APPLICATION_SUBMITTED: 1 };
 const EXPIRY_MIN = { password_reset: 45 };
 const MAX_TRIES = 5;
 
@@ -24,7 +26,7 @@ const q = (sql, params) => withUser(ENGINE, (c) => c.query(sql, params));
 const warn = (what, err) => console.error(`[ledger] ${what}:`, String((err && err.message) || err).slice(0, 200));
 
 /* ---- the hourly email limit ------------------------------------------ */
-export const hourlyCap = () => Math.max(1, Math.floor(Number(process.env.PORTAL_MAIL_HOURLY_CAP) || 15));
+export const hourlyCap = () => Math.max(1, Math.floor(Number(process.env.PORTAL_MAIL_HOURLY_CAP) || 100));
 /** A quarter of the allowance is kept for codes and password resets. */
 export const limitFor = (type) => {
   const cap = hourlyCap();
