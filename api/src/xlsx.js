@@ -270,7 +270,12 @@ const unescapeXml = (v) => String(v)
   .replace(/&lt;/g, '<').replace(/&gt;/g, '>')
   .replace(/&quot;/g, '"').replace(/&apos;/g, "'")
   .replace(/&#(\d+);/g, (_, d) => String.fromCharCode(Number(d)))
-  .replace(/&amp;/g, '&');
+  .replace(/&amp;/g, '&')
+  /* Excel writes a character XML cannot hold as _xHHHH_ (a line break typed in a cell arrives as "_x000D_"), and the name was
+     then refused as "not a name" (founder 2026-12-28). Carriage returns are dropped; the second pass catches files where the
+     code itself was written out as text. */
+  .replace(/_x([0-9A-Fa-f]{4})_/g, (m, h) => (h.toUpperCase() === '000D' ? '' : String.fromCharCode(parseInt(h, 16))))
+  .replace(/_x000D_/gi, '');
 
 const colOf = (ref) => {
   const m = /^([A-Z]+)/.exec(String(ref || ''));
