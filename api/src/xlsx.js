@@ -258,7 +258,7 @@ function sharedStrings(buf) {
   // Each <si> may hold one <t> or several inside <r> runs; the runs have
   // to be joined or "Rahul Kumar" arrives as "Rahul" when Excel has split
   // it for formatting.
-  const si = text.match(/<si>[\s\S]*?<\/si>/g) || [];
+  const si = text.match(/<si\b[^>]*?(?:\/>|>[\s\S]*?<\/si>)/g) || [];
   for (const one of si) {
     const parts = [...one.matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)].map((m) => m[1]);
     out.push(unescapeXml(parts.join('')));
@@ -320,11 +320,13 @@ function assertWorkbook(buf) {
 function gridOf(xml, strings) {
   const rows = [];
 
-  for (const rowXml of xml.match(/<row[^>]*>[\s\S]*?<\/row>/g) || []) {
+  /* An EMPTY row or cell is written self-closed (<c r="A3" s="1"/>). Read as an opening tag it swallowed the cell after it, and that
+     cell's name / number / email arrived as the bare index into the shared strings ("6391") - so people were left out as "no name". */
+  for (const rowXml of xml.match(/<row\b[^>]*?(?:\/>|>[\s\S]*?<\/row>)/g) || []) {
     const row = [];
-    for (const m of rowXml.matchAll(/<c([^>]*)>([\s\S]*?)<\/c>/g)) {
+    for (const m of rowXml.matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
       const attrs = m[1];
-      const inner = m[2];
+      const inner = m[2] || '';
       const ref = (/r="([A-Z]+\d+)"/.exec(attrs) || [])[1];
       const type = (/t="([^"]+)"/.exec(attrs) || [])[1] || 'n';
       const col = ref ? colOf(ref) : row.length;
