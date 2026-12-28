@@ -721,20 +721,24 @@ export default function spreadsheetRoutes() {
         const newIds = imported.slice(newTied).map((x) => x.id);
         const theirMerges = merges.slice(mergesTied);
         newTied = imported.length; mergesTied = merges.length;
+        const tied = tieAsWeGo && recorded;   /* the insert already wrote the upload and department on new people */
         /* 0173: the department goes on everyone the list brought (new and already known) */
-        const deptIds = poolDepartment ? [...newIds, ...theirMerges.map((m) => m.candidateId)] : [];
+        const deptIds = poolDepartment ? [...(tied ? [] : newIds), ...theirMerges.map((m) => m.candidateId)] : [];
         for (let from = 0; from < Math.max(newIds.length, theirMerges.length, deptIds.length); from += 100) {
           // eslint-disable-next-line no-await-in-loop
           await withUser(ENGINE, async (c) => {
-            const some = newIds.slice(from, from + 100);
+            const some = tied ? [] : newIds.slice(from, from + 100);
             if (some.length) await c.query('update candidates set import_id = $1, sourced_at = now() where id = any($2)', [importId, some]);
             const dept = deptIds.slice(from, from + 100);
-            if (dept.length) await c.query('update candidates set pool_department = $1 where id = any($2)', [poolDepartment, dept]);
-            for (const m of theirMerges.slice(from, from + 100)) {
+            if (dept.length) await c.query('update candidates set pool_department = $1 where id = any($2) and pool_department is distinct from $1', [poolDepartment, dept]);
+            const logs = theirMerges.slice(from, from + 100);
+            if (logs.length) {
               await c.query(
                 `insert into candidate_merge_logs (candidate_id, import_id, matched_on, incoming, filled, merged_by)
-                 values ($1,$2,$3,$4::jsonb,$5::jsonb,$6)`,
-                [m.candidateId, importId, m.matchedOn, JSON.stringify(m.incoming), JSON.stringify(m.filled), req.session.userId || null]);
+                 select x.candidate_id, $2, x.matched_on, x.incoming, x.filled, $3
+                   from jsonb_to_recordset($1::jsonb) as x(candidate_id text, matched_on text, incoming jsonb, filled jsonb)`,
+                [JSON.stringify(logs.map((m) => ({ candidate_id: m.candidateId, matched_on: m.matchedOn, incoming: m.incoming, filled: m.filled }))),
+                  importId, req.session.userId || null]);
             }
           });
         }
@@ -897,8 +901,11 @@ export default function spreadsheetRoutes() {
             }
             if (sets.length && !preview) {
               vals.push(existing.id);
+              /* written only when there IS a gap to fill: rewriting every already-known row cost ~5 ms each (founder 2026-12-28) */
+              const gaps = sets.map((x) => (x.startsWith('skills = ') ? 'coalesce(array_length(skills,1),0) = 0'
+                : `coalesce(${x.slice(0, x.indexOf(' '))}::text, '') = ''`));
               await c.query(`update candidates set ${sets.join(', ')}, updated_at = now()
-                              where id = $${vals.length}`, vals);
+                              where id = $${vals.length} and (${gaps.join(' or ')})`, vals);
               /* a gap this row filled is found by the rows after it */
               know({ ...existing, email: existing.email || email || null, phone: existing.phone || phone || null });
               /* WHICH GAPS. The merge only ever fills empty columns, so
@@ -971,16 +978,19 @@ export default function spreadsheetRoutes() {
                (id, name, email, phone, location, preferred_location, title,
                 current_company, exp_years, exp, ctc, expected_ctc, notice_period,
                 education, skills, technical_skills, owner_recruiter_id,
-                source, source_details)
+                source, source_details, import_id, sourced_at, pool_department)
              values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$15,$16,
-                     candidate_source_canonical($17), $18)`,
+                     candidate_source_canonical($17), $18, $19,
+                     case when $19::text is null then null else now() end, $20)`,
             [id, fields.name, fields.email, fields.phone, fields.location,
              fields.preferred_location, fields.title, fields.current_company,
              fields.exp_years, fields.exp, fields.ctc, fields.expected_ctc,
              fields.notice_period, fields.education, skills,
              req.session.role === 'recruiter' ? req.session.profileId : null,
              sourceRaw || 'Bulk Import',
-             sourceRaw || null]);
+             sourceRaw || null,
+             tieAsWeGo && recorded ? importId : null,
+             tieAsWeGo && recorded ? poolDepartment : null]);
           madeNow.add(id);
           know({ id, name, email: fields.email, phone: fields.phone, current_company: fields.current_company,
             location: fields.location, owner_recruiter_id: me });
