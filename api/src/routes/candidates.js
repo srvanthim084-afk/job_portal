@@ -621,30 +621,39 @@ export default function candidateRoutes() {
         const order = (byRelevance ? 'availability_rank(availability_status, availability_stale_at), ' : '')
           + (sortable[q.sort] || 'name asc') + ', id';
 
-        const total = await c.query(`select count(*)::int n from candidates ${clause}`, params);
+        /*
+         * ONE PASS over the table (founder 2026-12-28: ~16 s for 66,000 people, and the whole portal waits on that one
+         * database connection). The count, the source chips and the ids of this page all come from the same filtered
+         * set; only the page's own rows are then read in full. The source condition is left out of the set and applied
+         * as `hit`, so the chips count UNDER THE OTHER FILTERS and agree with the count at the top.
+         */
+        const hit = sourceFrag >= 0 ? where[sourceFrag] : 'true';
+        const others = where.map((f, i) => (i === sourceFrag ? `(true or ${f})` : f));
+        const othersClause = others.length ? `where ${others.join(' and ')}` : '';
 
-        /* withSourceCounts=1: how many candidates each source has UNDER THE OTHER FILTERS - so the chips beside
-           the list agree with the count at the top (the source condition itself is left out, or picking one
-           chip would zero the others). The condition stays in the SQL as (true or ...) so its parameter is used. */
-        let sourceCounts = null;
-        if (String(q.withSourceCounts || '') === '1') {
-          const w2 = where.map((f, i) => (i === sourceFrag ? `(true or ${f})` : f));
-          const clause2 = w2.length ? `where ${w2.join(' and ')}` : '';
-          const sc = await c.query(
-            `select coalesce(source, 'Unknown') as source, count(*)::int as n from candidates ${clause2} group by 1 order by 2 desc, 1`, params);
-          sourceCounts = sc.rows.map((x) => ({ source: x.source, n: x.n }));
-        }
-
-        /* added only now: the counts above have no use for the scores */
         let ranked = '';
         if (bestFirst) {
           params.push(JSON.stringify(scores));
-          ranked = `coalesce(($${params.length}::jsonb ->> candidates.id)::int, 0) desc, `;
+          ranked = `coalesce(($${params.length}::jsonb ->> id)::int, 0) desc, `;
         }
         params.push(limit, offset);
-        const rows = await c.query(
-          `select *, app_candidate_editable(candidates.id) as _editable from candidates ${clause}
-           order by ${ranked}${order} limit $${params.length - 1} offset $${params.length}`, params);
+        const found = (await c.query(
+          `with m as materialized (
+             select id, name, source, profile_updated_days_ago, profile_active_days_ago, exp_years, expected_ctc, created_at,
+                    availability_status, availability_stale_at, (${hit}) as hit
+               from candidates ${othersClause})
+           select (select count(*) from m where hit)::int as total,
+                  ${String(q.withSourceCounts || '') === '1'
+    ? `(select json_agg(x) from (select coalesce(source, 'Unknown') as source, count(*)::int as n from m group by 1 order by 2 desc, 1) x)`
+    : 'null'} as sources,
+                  array(select id from m where hit order by ${ranked}${order}
+                         limit $${params.length - 1} offset $${params.length}) as ids`, params)).rows[0];
+        const sourceCounts = String(q.withSourceCounts || '') === '1' ? (found.sources || []) : null;
+        const rows = found.ids.length
+          ? await c.query(
+            `select *, app_candidate_editable(candidates.id) as _editable from candidates
+              where id = any($1::text[]) order by array_position($1::text[], id)`, [found.ids])
+          : { rows: [] };
 
         // the pipeline position for just this page of candidates
         const ids = rows.rows.map((x) => x.id);
@@ -666,7 +675,7 @@ export default function candidateRoutes() {
           : { rows: [] };
         const overall = new Map(ov.rows.map((x) => [x.candidate_id, Number(x.s)]));
 
-        return { total: total.rows[0].n, rows: rows.rows, apps: apps.rows, overall, sourceCounts, parsed: deep ? parsed : null };
+        return { total: found.total, rows: rows.rows, apps: apps.rows, overall, sourceCounts, parsed: deep ? parsed : null };
       });
 
       /* Find Candidates is recruiter/admin/client only at the route
