@@ -886,7 +886,8 @@
     // first demo render: pageAIPipeline() dereferences the candidate
     // immediately, so anything arriving later is already too late.
     return Promise.all([
-      api.get('/bootstrap').then(function (payload) {
+      /* the whole page's data: with tens of thousands of candidates it takes well over the 20 s allowed to other requests */
+      api.get('/bootstrap', { timeout: 180000 }).then(function (payload) {
         applyPayload(payload);
         return loadPrefs();
       }),
@@ -946,7 +947,17 @@
     } catch (e) { /* nothing depends on this succeeding */ }
   }
 
+  /* Served by the real server, the built-in SAMPLE jobs and people are never shown (founder 2026-12-28: "InnovateSoft" on
+     the job board while the data was still loading, or when loading failed). Lists start empty and fill from the database. */
+  function dropSampleData() {
+    if (NO_ORIGIN || TL.ready) return;
+    try { refill(DATA.jobs, []); refill(DATA.candidates, []); refill(DATA.applications, []); } catch (e) { /* nothing seeded */ }
+  }
+  dropSampleData();
+
+  var bootTries = 0;
   function boot() {
+    dropSampleData();
     return hydrate().then(function () {
       TL.ready = true;
       TL.connected = true;
@@ -959,6 +970,14 @@
       publishGlobals();     // diagnosing a failure needs them more, not less
       say(err);
       window.render();
+      /* try again by itself: a server restart or a busy minute should not leave an empty page */
+      if (!NO_ORIGIN && bootTries < 3) {
+        bootTries += 1;
+        setTimeout(function () {
+          if (TL.connected) return;
+          hydrate().then(function () { TL.connected = true; window.render(); }).catch(function () { /* the message is already shown */ });
+        }, 8000 * bootTries);
+      }
       // Requirement 9: the console must name the fault, not repeat the toast.
       if (err && err.code === 'NOT_SERVED') {
         console.error('TeamLink is not connected to a server.\n\n' +
