@@ -182,25 +182,21 @@ test('the other detections keep their two strikes', async () => {
   assert.equal((await row(id)).suspension_code, 'left_interview');
 });
 
-test('another person in the background: two warnings, the third suspends (founder 2026-11-16)', async () => {
+test('another person on the screen: one warning, the second time suspends (founder 2026-12-28)', async () => {
   const { c, id } = await running(17);
   const a = await report(c, id, 'additional_person', 0.9, 2);
   assert.equal(a.body.action, 'warn');
-  assert.match(a.body.message, /Warning 1 of 2: Another person appeared in the background/);
-  const b = await report(c, id, 'additional_person', 0.9, 2);
-  assert.equal(b.body.action, 'warn', JSON.stringify(b.body));
-  assert.match(b.body.message, /Warning 2 of 2: Another person appeared in the background again/);
+  assert.match(a.body.message, /^Warning: Another person appeared on the screen/);
   const s = await report(c, id, 'additional_person', 0.9, 2);
   assert.equal(s.body.action, 'suspend', JSON.stringify(s.body));
   assert.equal((await row(id)).suspension_code, 'additional_person');
   assert.match(s.body.message, /Another person was detected during your answer to Question 2/);
 });
 
-test('a person then a voice are warnings 1 and 2 of the same count', async () => {
+test('a voice warning does not use up the warning for a second person', async () => {
   const { c, id } = await running(18);
+  assert.equal((await report(c, id, 'additional_voice', 0.9, 2)).body.action, 'warn');
   assert.equal((await report(c, id, 'additional_person', 0.9, 2)).body.action, 'warn');
-  const v = await report(c, id, 'additional_voice', 0.9, 2);
-  assert.equal(v.body.action, 'warn');
   assert.equal((await report(c, id, 'additional_person', 0.9, 2)).body.action, 'suspend');
 });
 
