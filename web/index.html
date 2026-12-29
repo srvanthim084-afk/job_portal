@@ -12642,6 +12642,8 @@ a.rec-nav-link{text-decoration:none}
     render();
   };
   window.tlFilterBar=function(f,people){
+    /* a chosen recruiter brings their department with them (founder 2026-12-29) */
+    const who=f.person&&people.find(p=>p.id===f.person); if(who&&who.department) f.dept=who.department;
     const box='display:block;margin-top:3px;padding:6px 8px;border:1px solid var(--line,#d0d5dd);border-radius:8px;min-width:150px';
     const lab='font-size:11.5px;color:var(--text-soft)';
     const quick=(v,label)=>`<button class="btn btn-ghost btn-sm" onclick="tlSetFilter('quick',${typeof v==='number'?v:`'${v}'`})">${label}</button>`;
