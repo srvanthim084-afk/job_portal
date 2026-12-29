@@ -26232,7 +26232,7 @@ table.data td .tl-af b{white-space:normal}
      in production does. */
   var ANSWER_TEST=(function(){ var t=window.__TLVI_TEST__, n=t&&Number(t.answerSecs); return n>=3&&n<=600?Math.round(n):0; })();
   /* Every question gets at least two minutes; the SERVER's number replaces this when the session arrives. */
-  var ANSWER_SECS=ANSWER_TEST||120, MIN_VOICE_MS=1200, VAD_THRESH=0.045;
+  var ANSWER_SECS=ANSWER_TEST||120, MIN_VOICE_MS=1200, VAD_THRESH=0.015;
   var AIIV={ appId:null, phase:'camera', idx:0, started:false, stream:null, camState:'off',
     answers:[], listening:false, timeLeft:0, timerId:null, rafId:null, voicedMs:0, spoke:false,
     audioCtx:null, analyser:null, rec:null, sttText:'', sttFinal:'', briefSpoken:false };

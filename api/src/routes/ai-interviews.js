@@ -736,6 +736,33 @@ export default function aiInterviewRoutes() {
    * rather than by what the browser called it. Stored through the same
    * storage driver under a random key; nothing public is ever made.
    */
+  /* the answers still being heard, by interview */
+  const hearing = new Map();
+  function hearAgain(session, id, seq, part, buffer, mime) {
+    const job = (async () => {
+      const heard = await transcribeEx(buffer, mime, 'en', { full: true });
+      const text = String(heard.text || '').trim();
+      if (text.split(/\s+/).filter(Boolean).length < 4) return;
+      // the answer may be saved just after its recording arrives: a few tries
+      for (let n = 0; n < 6; n += 1) {
+        const done = (await withUser(session, async (c) => (await c.query(
+          `select ai_interview_part_reheard($1,$2,$3,$4,$5) as done`, [id, session.profileId, seq, part, text])).rows[0])).done;
+        if (done !== 'not-saved') return;
+        await new Promise((ok) => setTimeout(ok, 5000));
+      }
+    })().catch((err) => console.error('[interview] hearing the answer again failed:', err.message));
+    const list = hearing.get(id) || new Set();
+    hearing.set(id, list.add(job));
+    job.finally(() => { list.delete(job); if (!list.size) hearing.delete(id); });
+  }
+  async function heardAll(id, ms) {
+    const list = hearing.get(id);
+    if (!list) return;
+    let timer;
+    await Promise.race([Promise.all([...list]), new Promise((ok) => { timer = setTimeout(ok, ms); })]);
+    clearTimeout(timer);
+  }
+
   r.post('/ai-interviews/:id/recordings', requireAuth(),
     (req, res, next) => {
       if (req.session.role !== 'candidate') return next(forbidden('Only the candidate can upload their own interview recording.'));
@@ -819,6 +846,10 @@ export default function aiInterviewRoutes() {
           if (!err.quiet) console.error('[interview] server speech-to-text failed:', err.message);
         }
       }
+
+      /* THE SCORE IS MADE FROM WHAT THE SERVER HEARD, NOT THE BROWSER'S CAPTION (founder 2026-12-29: "chala gattiga cheppina wrong ga
+         tisukuntundi"). An English answer is heard again, whole, after the candidate has moved on; finish() waits for it. */
+      if (sttEnabled() && askedIn === 'en') hearAgain(req.session, iv.id, seq, part, req.file.buffer, stored.mime);
 
       res.status(201).json({
         recording: { seq, part, mime: stored.mime, size: stored.size },
@@ -948,6 +979,7 @@ export default function aiInterviewRoutes() {
    * sends, and the aggregates are recomputed from the per-question rows.
    */
   r.post('/ai-interviews/:id/finish', requireAuth(), wrap(async (req, res) => {
+    await heardAll(req.params.id, 45_000);
     const loaded = await withUser(req.session, async (c) => {
       const iv = (await c.query(
         `select * from ai_interviews where id=$1 and candidate_id=$2`,

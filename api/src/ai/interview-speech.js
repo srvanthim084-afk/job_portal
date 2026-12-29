@@ -77,17 +77,19 @@ export async function transcribe(buffer, mime) {
 }
 
 /** @returns { text, language } - language 'en' | 'te' | 'hi' when the provider says it (TeamLink does), else null. Throws on failure. */
-export async function transcribeEx(buffer, mime, hint = '') {
+export async function transcribeEx(buffer, mime, hint = '', { full = false } = {}) {
   if (!sttEnabled()) throw new Error('server speech-to-text is not configured');
   if (sttProvider() === 'teamlink') {
     return withTimeout(async (signal) => {
-      const res = await fetch(`${teamlinkBase()}/api/voice-service/transcribe${hint ? `?hint=${encodeURIComponent(langCode(hint))}` : ''}`, {
+      // full: the whole English answer in TeamLink's exact model (minutes of sound; slower, so never while the candidate waits)
+      const query = full ? '?full=1' : hint ? `?hint=${encodeURIComponent(langCode(hint))}` : '';
+      const res = await fetch(`${teamlinkBase()}/api/voice-service/transcribe${query}`, {
         method: 'POST', signal, headers: { 'content-type': mime || 'application/octet-stream', ...teamlinkHeaders() }, body: buffer,
       });
       if (!res.ok) throw new Error(`TeamLink speech-to-text returned ${res.status}`);
       const json = await res.json().catch(() => ({}));
       return { text: String(json.text || '').replace(/\s+/g, ' ').trim().slice(0, 20000), language: json.language ? langCode(json.language) : null };
-    }, 90_000);
+    }, full ? 240_000 : 90_000);
   }
   return { text: await transcribeHttp(buffer, mime), language: null };
 }
