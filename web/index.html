@@ -6144,6 +6144,32 @@ function skillFrequency(){
   DATA.jobs.forEach(j=>j.skills.forEach(s=>freq[s]=(freq[s]||0)+1));
   return Object.entries(freq).sort((a,b)=>b[1]-a[1]).slice(0,8);
 }
+/* TODAY AND YESTERDAY (founder 2026-12-29): who came into the portal, on the admin dashboard; a number opens its names. */
+const TL_DAY_ROWS = [['total','New candidates (all)'],['registered','Registered on the portal'],['applied','Job applications'],['website','From tmlink.in website'],['imported','Imported (files / mail)']];
+function tlDayJoinsInner(){
+  const d = window.__tlDayJoins && window.__tlDayJoins.d, open = window.__tlDayOpen;
+  const cell = (k,day) => !d ? '…' : d[day][k] ? `<button class="btn btn-ghost btn-sm" onclick="tlDayList('${k}','${day}')"><b>${d[day][k]}</b></button>` : '0';
+  const list = !open ? '' : `<div style="padding:12px 16px"><b>${esc(open.title)}</b> <button class="btn btn-ghost btn-sm" onclick="window.__tlDayOpen=null;tlDayPaint()">Close</button></div>
+    <div class="tbl-wrap" style="max-height:360px;overflow:auto"><table class="data"><thead><tr><th>Name</th><th>Mobile</th><th>Source / Job</th><th>When</th></tr></thead>
+    <tbody>${open.rows ? open.rows.map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.phone)}</td><td>${esc(x.how)}</td><td>${esc(x.at)}</td></tr>`).join('') : '<tr><td colspan="4">Loading…</td></tr>'}</tbody></table></div>`;
+  return `<div class="tbl-wrap"><table class="data"><thead><tr><th></th><th>Today</th><th>Yesterday</th></tr></thead>
+    <tbody>${TL_DAY_ROWS.map(r=>`<tr><td>${r[1]}</td><td>${cell(r[0],'today')}</td><td>${cell(r[0],'yesterday')}</td></tr>`).join('')}</tbody></table></div>${list}`;
+}
+function tlDayPaint(){ const b = document.getElementById('tlDayJoins'); if(b) b.innerHTML = tlDayJoinsInner(); }
+function tlDayList(kind, day){
+  const open = window.__tlDayOpen = { title: TL_DAY_ROWS.find(r=>r[0]===kind)[1] + ' — ' + (day==='today'?'Today':'Yesterday'), rows: null };
+  tlDayPaint();
+  TL.api.get('/teamlink/day-joins?kind='+kind+'&day='+day).then(r=>{ if(window.__tlDayOpen===open){ open.rows = r.rows || []; tlDayPaint(); } }, ()=>{ if(window.__tlDayOpen===open){ window.__tlDayOpen=null; tlDayPaint(); } });
+}
+function tlDayJoinsBlock(){
+  const have = window.__tlDayJoins;
+  if(window.TL && TL.api && (!have || Date.now()-have.at > 60000)){
+    window.__tlDayJoins = { at: Date.now(), d: have && have.d };
+    TL.api.get('/teamlink/day-joins').then(r=>{ window.__tlDayJoins = { at: Date.now(), d: r }; tlDayPaint(); }, ()=>{ window.__tlDayJoins = null; });
+  }
+  return `<div class="panel"><div class="panel-head"><h2>Joined the portal: today and yesterday</h2></div><div class="panel-body pad0" id="tlDayJoins">${tlDayJoinsInner()}</div></div>`;
+}
+
 function pageAdminDash(section){
   // Built only for the Applications section: it walks every candidate and application, which froze the other admin pages.
   const allApps = section==='applications' ? DATA.companies.flatMap(co=>allApplicationsForCompany(co.id)) : [];
@@ -6160,6 +6186,7 @@ function pageAdminDash(section){
       ...DATA.clients.map(c=>({name:c.name,email:c.email,role:'Client',company:DATA.companyById(c.companyId).name})),
     ];
     content = `
+    ${tlDayJoinsBlock()}
     <div class="stat-row">${statTile('Total users', users.length)}${statTile(hr?'Present HRs':'Recruiters', staff.length)}${statTile('Clients', DATA.clients.length)}${statTile('Admins', 1)}</div>
     ${panel}
     ${hr?'':`<div class="panel"><div class="panel-head"><div><h2>All platform users</h2>${hr?'<div class="desc">HR staff as HRMS has them now. People who left are not listed; their imported candidates stay.</div>':''}</div></div><div class="panel-body pad0"><div class="tbl-wrap"><table class="data">
