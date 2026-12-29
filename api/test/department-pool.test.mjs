@@ -22,9 +22,9 @@ test('boot', async () => {
     ('c_medpool', 'A', 'a@tl-sink.local', null, 'Medical'), ('c_edupool', 'B', 'b@tl-sink.local', null, 'Education'),
     ('c_eduheld', 'C', 'c@tl-sink.local', 'r_edu', null), ('c_nobody', 'D', 'd@tl-sink.local', null, null),
     ('c_mine', 'E', 'e@tl-sink.local', 'r_med', null)`);
-  // a BDE's list, marked Medical: still the BDE's only
+  // a BDE's list marked Medical is Medical's (0184: one pool per department); one with no department stays the BDE's
   await q(`insert into recruiters (id, user_id, name, email, company_id, department) values ('r_bde', null, 'Bde', 'bde.dp@tl-sink.local', 'co_dp', 'BDE')`);
-  await q(`insert into candidates (id, name, email, owner_recruiter_id, pool_department) values ('c_bde', 'F', 'f@tl-sink.local', 'r_bde', 'Medical')`);
+  await q(`insert into candidates (id, name, email, owner_recruiter_id, pool_department) values ('c_bde', 'F', 'f@tl-sink.local', 'r_bde', 'Medical'), ('c_bdefree', 'H', 'h@tl-sink.local', 'r_bde', null)`);
   med = makeClient(BASE);
   await med.get('/api/health');
   const r = await med.post('/api/auth/login', { email: 'med.dp@tl-sink.local', password: 'Test12345pw', role: 'recruiter' });
@@ -33,9 +33,10 @@ test('boot', async () => {
 
 test('the list, a profile and the page load leave the other departments out', async () => {
   const list = await med.get('/api/candidates?limit=100');
-  assert.deepEqual(list.body.candidates.map((x) => x.id).sort(), ['c_medpool', 'c_mine', 'c_nobody']);
+  assert.deepEqual(list.body.candidates.map((x) => x.id).sort(), ['c_bde', 'c_medpool', 'c_mine', 'c_nobody']);
   assert.notEqual((await med.get('/api/candidates/c_edupool')).status, 200);
   assert.equal((await med.get('/api/candidates/c_medpool')).status, 200);
+  assert.notEqual((await med.get('/api/candidates/c_bdefree')).status, 200);
   const boot = await med.get('/api/bootstrap');
   assert.ok(!JSON.stringify(boot.body).includes('c_eduheld'));
 });
