@@ -12637,7 +12637,7 @@ a.rec-nav-link{text-decoration:none}
     } else if(k==='quick'){
       const now=new Date(Date.now()+330*60000), iso=t=>t.toISOString().slice(0,10);
       f.to=v?iso(now):''; f.from=!v?'':v==='month'?iso(now).slice(0,8)+'01':iso(new Date(now.getTime()-(v-1)*86400000));
-    } else f[k]=v;
+    } else { f[k]=v; if(k==='dept') f.person=''; }   /* the recruiter list is that department's (founder 2026-12-29) */
     if(!['person','dept','q','show','sort'].includes(k)) window.__rhTeam=null;
     render();
   };
@@ -12648,7 +12648,7 @@ a.rec-nav-link{text-decoration:none}
     return `<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:14px;padding:12px 14px;border-radius:12px;background:#f5f6ff;border:1px solid #e0e3ff">
       <label style="${lab}">From<input type="date" style="${box}" value="${f.from}" onchange="tlSetFilter('from',this.value)"></label>
       <label style="${lab}">To<input type="date" style="${box}" value="${f.to}" onchange="tlSetFilter('to',this.value)"></label>
-      ${people.length>1?`<label style="${lab}">Recruiter<select style="${box}" onchange="tlSetFilter('person',this.value)"><option value="">All</option>${people.map(p=>`<option value="${esc(p.id)}"${f.person===p.id?' selected':''}>${esc(p.name)}</option>`).join('')}</select></label>`:''}
+      ${people.length>1?`<label style="${lab}">Recruiter<select style="${box}" onchange="tlSetFilter('person',this.value)"><option value="">All</option>${people.filter(p=>!f.dept||p.department===f.dept).map(p=>`<option value="${esc(p.id)}"${f.person===p.id?' selected':''}>${esc(p.name)}</option>`).join('')}</select></label>`:''}
       ${(()=>{ const depts=[...new Set(people.map(p=>p.department).filter(Boolean))].sort();
         const sel=(k,label,opts)=>`<label style="${lab}">${label}<select style="${box}" onchange="tlSetFilter('${k}',this.value)">${opts.map(o=>`<option value="${esc(o[0])}"${(f[k]||'')===o[0]?' selected':''}>${esc(o[1])}</option>`).join('')}</select></label>`;
         return people.length>1?(depts.length>1?sel('dept','Department',[['','All'],...depts.map(x=>[x,x])]):'')
