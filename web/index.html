@@ -30500,7 +30500,7 @@ table.data td .tl-af b{white-space:normal}
   window.iwTemplate = function(){
     /* Straight to the endpoint: it sets content-disposition, so the
        browser saves it rather than trying to render a binary. */
-    window.open('/api/candidates/import/template', '_blank');
+    window.open((window.TL_API_BASE || '/api') + '/candidates/import/template', '_blank');
   };
 
   window.iwDrop = function(ev){
@@ -31098,7 +31098,7 @@ table.data td .tl-af b{white-space:normal}
       for(var i = 0; i < ids.length; i += CHUNK){
         (function(part, n){
           setTimeout(function(){
-            window.open('/api/candidates/export?ids=' + encodeURIComponent(part.join(',')), '_blank');
+            window.open((window.TL_API_BASE || '/api') + '/candidates/export?ids=' + encodeURIComponent(part.join(',')), '_blank');
           }, n * 400);   /* spaced, or the browser blocks the later ones */
         })(ids.slice(i, i + CHUNK), i / CHUNK);
       }
@@ -31269,7 +31269,7 @@ table.data td .tl-af b{white-space:normal}
   /* one candidate's resume: the portal answers with a short-lived signed address, opened in a new tab */
   window.tpResume = function(id){
     TL.api.get('/candidates/'+encodeURIComponent(id)+'/resume').then(function(r){
-      if(r && r.url) window.open(r.url, '_blank'); else tpToastMsg('No resume is on file for this candidate.', 'ℹ️');
+      if(r && r.url) window.open(r.url.replace(/^\/api\//, (window.TL_API_BASE || '/api') + '/'), '_blank'); else tpToastMsg('No resume is on file for this candidate.', 'ℹ️');
     }, function(e){ tpToastMsg((e && e.message) || 'No resume is on file for this candidate.', 'ℹ️'); });
   };
 
@@ -31297,7 +31297,7 @@ table.data td .tl-af b{white-space:normal}
     };
     tpToastMsg('Preparing '+ids.length+' resume'+(ids.length===1?'':'s')+'…', '⏳');
     if(ids.length <= 100){
-      fetch('/api/recruiter/candidates/export-resumes', { method:'POST', credentials:'include', headers:json, body:JSON.stringify({ ids:ids, scope:scope }) })
+      fetch((window.TL_API_BASE || '/api') + '/recruiter/candidates/export-resumes', { method:'POST', credentials:'include', headers:json, body:JSON.stringify({ ids:ids, scope:scope }) })
         .then(function(r){
           if(!r.ok) return fail(r);
           var missing = Number(r.headers.get('x-teamlink-missing')||0);
@@ -31309,17 +31309,17 @@ table.data td .tl-af b{white-space:normal}
       return;
     }
     /* more than a hundred: a background job, polled, then downloaded */
-    fetch('/api/recruiter/candidates/export-resumes/jobs', { method:'POST', credentials:'include', headers:json, body:JSON.stringify({ ids:ids, scope:scope }) })
+    fetch((window.TL_API_BASE || '/api') + '/recruiter/candidates/export-resumes/jobs', { method:'POST', credentials:'include', headers:json, body:JSON.stringify({ ids:ids, scope:scope }) })
       .then(function(r){ return r.ok ? r.json() : fail(r).then(function(){ return null; }); })
       .then(function(d){
         if(!d || !d.job) return;
         var id = d.job.id; var tries = 0;
         (function poll(){
-          fetch('/api/recruiter/candidates/export-resumes/jobs/'+encodeURIComponent(id), { credentials:'include' })
+          fetch((window.TL_API_BASE || '/api') + '/recruiter/candidates/export-resumes/jobs/'+encodeURIComponent(id), { credentials:'include' })
             .then(function(r){ return r.json(); })
             .then(function(x){
               var j = (x && x.job) || {};
-              if(j.status === 'ready'){ tpToastMsg('Your resumes are ready', '✅'); window.location.href = '/api/recruiter/candidates/export-resumes/jobs/'+encodeURIComponent(id)+'/download'; return; }
+              if(j.status === 'ready'){ tpToastMsg('Your resumes are ready', '✅'); window.location.href = (window.TL_API_BASE || '/api') + '/recruiter/candidates/export-resumes/jobs/'+encodeURIComponent(id)+'/download'; return; }
               if(j.status === 'failed'){ tpToastMsg(j.error || 'The archive could not be built.', '⚠️'); return; }
               if(++tries > 400){ tpToastMsg('The export is taking long. Try a smaller selection.', '⚠️'); return; }
               setTimeout(poll, 1500);

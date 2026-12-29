@@ -842,7 +842,7 @@
     exportList: function (format) {
       var inc = !!(document.getElementById('tlwaNotes') || {}).checked;
       var f = S.f;
-      fetch('/api/jobs/' + encodeURIComponent(S.jobId) + '/applicants/export', {
+      fetch((window.TL_API_BASE || '/api') + '/jobs/' + encodeURIComponent(S.jobId) + '/applicants/export', {
         method: 'POST', credentials: 'same-origin',
         headers: { 'content-type': 'application/json', 'x-csrf-token': csrf() },
         body: JSON.stringify({ format: format, includeNotes: inc, filters: { q: f.q || undefined, stage: f.stage || undefined, status: f.status || undefined, from: f.from || undefined, to: f.to || undefined } }),

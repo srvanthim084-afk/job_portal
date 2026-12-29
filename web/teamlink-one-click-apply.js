@@ -386,76 +386,25 @@
     try { sessionStorage.setItem(INTENT_KEY, JSON.stringify({ jobId: String(jobId), at: Date.now() })); } catch (e) { /* this tab only */ }
   }
 
+  /* Founder 2026-12-29: the Jobs page stays open to everyone; Apply Now without a login says "Login or Register to apply". The job is
+     remembered, and teamlink-apply-auth.js carries on with it after either. */
   function signInBox(jobId) {
     css();
     var job = jobOf(jobId);
-    modal('<div class="fcr-jd-head"><h3>Apply to ' + h(job ? job.title : 'this job') + '</h3>'
+    modal('<div class="fcr-jd-head"><h3>Login or Register to apply</h3>'
       + '<button class="fcr-jd-x" type="button" onclick="fcrCloseModal()" aria-label="Close">✕</button></div>'
-      + '<form class="tl1c-form" id="tl1cForm" novalidate>'
-      + '<label for="tl1cId">Email / Mobile Number</label>'
-      + '<input id="tl1cId" autocomplete="username" inputmode="email" placeholder="you@example.com or 98765 43210">'
-      + '<div id="tl1cPwWrap" hidden><label for="tl1cPw">Password</label>'
-      + '<input id="tl1cPw" type="password" autocomplete="current-password">'
-      + '<div class="note"><a href="#/forgot-password" onclick="fcrCloseModal()">Forgot password?</a></div></div>'
-      + '<div class="err" id="tl1cErr" role="alert"></div>'
-      + '<div class="note" id="tl1cNote">Your application is submitted as soon as you are signed in.</div>'
-      + '</form>'
-      + '<div class="fcr-jd-actions"><button type="button" class="btn btn-primary" id="tl1cGo">Continue</button></div>');
-    var step = 'id';
-    var form = document.getElementById('tl1cForm');
-    var btn = document.getElementById('tl1cGo');
-    var err = function (m) { document.getElementById('tl1cErr').textContent = m || ''; };
-    var field = document.getElementById('tl1cId');
-    if (field) field.focus();
-    var next = function () {
-      err('');
-      var id = String(document.getElementById('tl1cId').value || '').trim();
-      var isEmail = EMAIL_RX.test(id);
-      var digits = id.replace(/\D/g, '');
-      var isMobile = !isEmail && digits.length >= 10 && digits.length <= 13;
-      if (!isEmail && !isMobile) { err('Enter your email address or 10-digit mobile number.'); return; }
-      if (step === 'id') {
-        btn.disabled = true;
-        api().post('/auth/register/check', isEmail ? { email: id } : { phone: id }).then(function (r) {
-          btn.disabled = false;
-          if (r.emailTaken || r.phoneTaken) {
-            step = 'password';
-            document.getElementById('tl1cPwWrap').hidden = false;
-            document.getElementById('tl1cNote').textContent = 'Welcome back. Sign in and your application is submitted.';
-            btn.textContent = 'Sign in & apply';
-            document.getElementById('tl1cPw').focus();
-            return;
-          }
-          /* A new person: registration, resume first; the application is
-             submitted the moment the account exists. */
-          remember(jobId);
-          try { if (isEmail) sessionStorage.setItem(PREFILL_KEY, id); } catch (e) { /* convenience only */ }
-          go('/register/candidate');
-          say('Create your account - your application is submitted right after.', '📝');
-        }, function (e) { btn.disabled = false; err((e && e.message) || 'Please try again.'); });
-        return;
-      }
-      var pw = document.getElementById('tl1cPw').value || '';
-      if (!pw) { err('Please enter your password.'); return; }
-      btn.disabled = true; btn.textContent = 'Signing in…';
+      + '<div style="padding:6px 2px 2px">' + (job ? '<p style="margin:0 0 8px"><b>' + h(job.title) + '</b></p>' : '')
+      + '<p style="margin:0;color:var(--text-soft)">To apply for this job, login to your account. New here? Register first.</p></div>'
+      + '<div class="fcr-jd-actions"><button type="button" class="btn btn-primary" id="tl1cLogin">Login</button>'
+      + '<button type="button" class="btn btn-ghost" id="tl1cRegister">Register</button></div>');
+    var open = function (path) {
       remember(jobId);
-      api().post('/auth/login', { email: id, password: pw, role: 'candidate' }).then(function () {
-        var after = (window.TL && typeof TL.refresh === 'function') ? TL.refresh() : Promise.resolve();
-        return Promise.resolve(after);
-      }).then(function () {
-        if (typeof window.fcrCloseModal === 'function') fcrCloseModal();
-        /* teamlink-apply-auth.js resumes the errand on the way to the
-           dashboard: it opens the job and calls Apply Now, which is this
-           file again - now signed in, so it applies. */
-        if (typeof window.navigate === 'function') window.navigate('/candidate/home');
-      }, function (e) {
-        btn.disabled = false; btn.textContent = 'Sign in & apply';
-        try { sessionStorage.removeItem(INTENT_KEY); } catch (x) { /* nothing to clear */ }
-        err((e && e.message) || 'Incorrect email or password.');
-      });
+      if (typeof window.fcrCloseModal === 'function') window.fcrCloseModal();
+      go(path);
     };
-    btn.addEventListener('click', next);
-    form.addEventListener('submit', function (e) { e.preventDefault(); next(); });
+    document.getElementById('tl1cLogin').addEventListener('click', function () { open('/login/candidate'); });
+    document.getElementById('tl1cRegister').addEventListener('click', function () { open('/register/candidate'); });
+    document.getElementById('tl1cLogin').focus();
   }
 
   /* ------------------------------------------------------------------ *

@@ -2653,14 +2653,14 @@
     view: function () {
       var me = currentCandidateRecord();
       if (!me) return;
-      window.open('/api/candidates/' + encodeURIComponent(me.id) + '/resume', '_blank', 'noopener');
+      window.open((window.TL_API_BASE || '/api') + '/candidates/' + encodeURIComponent(me.id) + '/resume', '_blank', 'noopener');
     },
 
     download: function () {
       var me = currentCandidateRecord();
       if (!me) return;
       var a = document.createElement('a');
-      a.href = '/api/candidates/' + encodeURIComponent(me.id) + '/resume?download=1';
+      a.href = (window.TL_API_BASE || '/api') + '/candidates/' + encodeURIComponent(me.id) + '/resume?download=1';
       a.download = me.resumeFile || 'resume';
       document.body.appendChild(a);
       a.click();
