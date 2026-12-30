@@ -41,7 +41,7 @@
     { key: 'jobs', label: 'Jobs', icon: '💼', tabs: [['jobs', 'Jobs'], ['applications', 'Applications'], ['interviews', 'Interviews'], ['quick-filters', 'Quick Filters'], ['job-match', 'Job Match Emails']] },
     { key: 'reports', label: 'Reports & Audit Log', icon: '📊', tabs: [['reports', 'Reports'], ['analytics', 'Analytics'], ['audit-log', 'Audit Log'], ['delivery-monitor', 'Delivery Monitor']] },
     { key: 'job-sources', label: 'Job Sources', icon: '🌐', tabs: [['job-sources', 'Job Sources']] },
-    { key: 'integrations', label: 'Integrations', icon: '🔌', tabs: [['integrations', 'Integrations'], ['email-import', 'Naukri & Shine Email Import'], ['ai-settings', 'AI Settings'], ['notification-settings', 'Notification Settings']] },
+    { key: 'integrations', label: 'Integrations', icon: '🔌', tabs: [['integrations', 'Integrations'], ['email-import', 'Naukri & Shine Email Import'], ['webmail-import', 'Webmail Resume Import'], ['ai-settings', 'AI Settings'], ['notification-settings', 'Notification Settings']] },
   ];
   /* taken out of the Admin panel: an old link or bookmark opens Users instead */
   var REMOVED = ['candidates', 'clients', 'shared-candidates', 'privacy-requests', 'availability'];
