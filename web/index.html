@@ -12859,7 +12859,8 @@ a.rec-nav-link{text-decoration:none}
   };
   const prevPage=window.pageRecruiterDash;
   window.pageRecruiterDash=function(section,params){
-    if(section==='home'){
+    /* there is no "dashboard" page: an old link or bookmark to it showed an empty screen */
+    if(section==='home'||section==='dashboard'||!section){
       const rec=DATA.recruiterById(STATE.session.id);
       return dashShell('recruiter','home','Home',`Recruiter · ${esc(DATA.companyById(rec.companyId).name)}`,pageRecruiterHome(rec));
     }

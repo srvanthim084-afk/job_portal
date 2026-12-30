@@ -63,3 +63,10 @@ test('the department filter counts the importer\'s department when the list was 
 });
 
 test('shutdown', async () => { server.close(); setTimeout(() => process.exit(), 500); });
+
+test('HR sees only HR\'s own people, not the whole database (0189)', async () => {
+  await q(`insert into recruiters (id, user_id, name, email, company_id, department) values ('r_hr', null, 'Hr', 'hr.dp@tl-sink.local', 'co_dp', 'HR')`);
+  await q(`insert into candidates (id, name, email, owner_recruiter_id) values ('c_hr', 'I', 'i@tl-sink.local', 'r_hr')`);
+  assert.deepEqual((await q(`select pool_visible_ids('r_hr') as id`)).map((r) => r.id).filter((v, n, a) => a.indexOf(v) === n), ['c_hr']);
+  assert.ok((await q(`select pool_visible_ids('r_med') as id`)).some((r) => r.id === 'c_nobody'));
+});
