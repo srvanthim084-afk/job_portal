@@ -46,6 +46,7 @@ import { extractResumeText } from '../resume/extract.js';
 import { extractFields } from '../resume/fields.js';
 import { detectSource, rulesFor, wantedBy } from './source.js';
 import { storeAttachedResume } from './attachment.js';
+import { interestGated, judgeInterest, resumeFiles, senderName } from './interest.js';
 // For re-reading a message out of the database, where all that was kept
 // is the raw MIME the server sent.
 import { bodyOf, attachmentsOf } from './mime.js';
@@ -379,6 +380,49 @@ export async function processMessage(session, { mailbox, message, rowId, provide
   };
 
   /*
+   * 0188: A COMPANY WEBMAIL INBOX. Imported only when the sender says they want the job AND a resume is attached
+   * (./interest.js). A message that already passed (being mapped to a requirement, or imported again) is not asked twice.
+   */
+  const before = rowId ? await withUser(ENGINE, async (cl) => (await cl.query(
+    `select parsed->'gate' as gate from email_messages where id = $1`, [rowId])).rows[0]) : null;
+  let gate = before && before.gate && before.gate.passed ? before.gate : null;
+  if (!gate && !source && interestGated(mailbox)) {
+    const addr = (/<([^<>\s]+@[^<>\s]+)>/.exec(message.from || '') || [])[1] || String(message.from || '').trim();
+    const verdict = judgeInterest(message, { fromStaff: await notTheCandidates(addr.toLowerCase(), mailbox) });
+    const files = await resumeFiles(message.attachments);
+    gate = { checked: true, interested: verdict.interested, resume: files.length > 0,
+      passed: verdict.interested && files.length > 0 };
+    parsed.gate = gate;
+    if (!gate.passed) {
+      const why = !verdict.interested ? verdict.why : 'interested, but no resume (PDF, DOC or DOCX) is attached';
+      const out = await finish('ignored', why, { parsed: { candidate: {} } });
+      await withUser(ENGINE, (cl) => cl.query(`select email_message_redact($1)`, [rowId])).catch(() => {});
+      return out;
+    }
+    /* only the resume comes in: other attachments are not stored */
+    message = { ...message, attachments: files, attachmentName: files[0].filename };
+    const cvFields = await fieldsFromAttachedCv(message);
+    const p = parsed.candidate || {};
+    parsed.isApplication = true;
+    parsed.why = verdict.why;
+    parsed.candidate = {
+      ...p,
+      name: cvFields.name || senderName(message.from) || p.name || '',
+      location: p.location || cvFields.location || '',
+      experience: p.experience || cvFields.expYears || '',
+      expYears: p.expYears || cvFields.expYears || undefined,
+      education: p.education || cvFields.education || '',
+      title: p.title || cvFields.title || '',
+      currentCompany: p.currentCompany || cvFields.currentCompany || '',
+      noticePeriod: p.noticePeriod || cvFields.noticePeriod || '',
+      skills: (p.skills && p.skills.length) ? p.skills : (cvFields.skills || []),
+    };
+  } else if (gate) {
+    parsed.gate = gate;
+    parsed.isApplication = true;
+  }
+
+  /*
    * Naukri's daily digest, which is most of what actually arrives.
    *
    * It is not one application per email: it is a summary carrying the
@@ -600,6 +644,7 @@ export async function processMessage(session, { mailbox, message, rowId, provide
     return byName[0] || null;
   });
 
+  if (parsed.gate && parsed.gate.existing === undefined) parsed.gate = { ...parsed.gate, existing: !!found };
   let candidateId = found ? found.id : null;
   let candidateIsNew = false;
 
@@ -679,7 +724,7 @@ export async function processMessage(session, { mailbox, message, rowId, provide
   /* A person writing in names the role in the subject, not in a labelled line. Only a requirement that is already
      open counts: nothing is created from free text. */
   if (!c.appliedRole && !c.requirementId) {
-    const subject = String(message.subject || '').toLowerCase();
+    const subject = `${message.subject || ''}${parsed.gate ? `\n${message.text || ''}` : ''}`.toLowerCase();
     const named = jobs.map((j) => String(j.title || '').trim())
       .filter((t) => t.length >= 4 && new RegExp(`(^|[^a-z0-9])${t.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^a-z0-9])`).test(subject))
       .sort((a, b) => b.length - a.length)[0];

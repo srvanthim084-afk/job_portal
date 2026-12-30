@@ -44,6 +44,7 @@ import spreadsheetRoutes from './routes/spreadsheet.js';
 import placesRoutes from './routes/places.js';
 import intakeRoutes from './routes/intake.js';
 import sourceMailboxRoutes from './routes/source-mailboxes.js';
+import webmailImportRoutes from './routes/webmail-import.js';
 import { notificationRoutes } from './routes/notifications.js';
 import staffRoutes from './routes/staff.js';
 import sendToAtsRoutes from './routes/send-to-ats.js';
@@ -490,6 +491,7 @@ export function createApp({ serveStatic = null, logger = console } = {}) {
   app.use('/api', aiInterviewRoutes());
   app.use('/api', aiCallingRoutes());
   app.use('/api', sourceMailboxRoutes());
+  app.use('/api', webmailImportRoutes());
   app.use('/api', intakeRoutes());
   app.use('/api', notificationRoutes());
   app.use('/api', staffRoutes());
