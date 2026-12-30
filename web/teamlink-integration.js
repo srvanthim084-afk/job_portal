@@ -6979,16 +6979,30 @@
       + '</div>');
   };
 
+  var openingPortal = false;
   TL.staff.doLoginAs = function (id) {
+    if (openingPortal) return;          // a second press would arrive as the recruiter and be refused
+    openingPortal = true;
     api.post('/staff/recruiters/' + encodeURIComponent(id) + '/login-as', {})
       .then(function (r) {
+        openingPortal = false;
         staffClose();
         staffSay('Signed in as ' + r.recruiter.name, '👤');
         return TL.refresh().then(function () {
           window.location.hash = '#/recruiter/home';
         });
       })
-      .catch(function (e) { staffSay(e.message || 'Their portal could not be opened', '⚠️'); });
+      .catch(function (e) {
+        openingPortal = false;
+        /* 403 here means this browser is no longer signed in as the admin (an earlier
+           "Open their portal", maybe in another tab, switched it). */
+        if (e && e.status === 403) {
+          staffClose();
+          staffSay('This browser is no longer signed in as admin. Sign out, sign in as admin and try again.', '⚠️');
+          return;
+        }
+        staffSay(e.message || 'Their portal could not be opened', '⚠️');
+      });
   };
 
   /** Read-only monitoring: their candidates and where each one stands. */

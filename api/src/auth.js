@@ -189,6 +189,10 @@ export async function resolveSession(token) {
       `select portal_session_touch($1, $2) as st, app_is_tl() as t`, [hash, IDLE_MINUTES])).rows[0]);
     if (row.st === 'timed_out') return null;
     s.isTeamLead = row.t === true;
+    /* 0187: opened by an administrator (Login As). Nobody asks them for this
+       recruiter's password. */
+    s.impersonated = (await withUser(s, async (c) => (await c.query(
+      `select session_is_impersonated($1) as i`, [hash])).rows[0])).i === true;
   }
   return s;
 }

@@ -504,7 +504,8 @@ export default function authRoutes() {
         role: req.session.role, id: req.session.profileId,
         /* Not for a session opened from HRMS (0127): no portal password is
            ever asked for there, temporary or otherwise. */
-        mustChangePassword: !!(temp && temp.must_change_password) && !req.session.hrmsSid,
+        mustChangePassword: !!(temp && temp.must_change_password) && !req.session.hrmsSid
+          && !req.session.impersonated,
       },
       profile,
     });

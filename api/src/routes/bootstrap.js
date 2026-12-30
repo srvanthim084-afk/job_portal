@@ -196,7 +196,8 @@ export default function bootstrapRoutes() {
             isTeamLead: session.isTeamLead === true,
             /* Not for a session opened from HRMS (0127): HRMS signed them
                in, and the portal password is never asked for there. */
-            mustChangePassword: !!(temp && temp.must_change_password) && !session.hrmsSid,
+            mustChangePassword: !!(temp && temp.must_change_password) && !session.hrmsSid
+              && !session.impersonated,
           }
         : null,
       data: payload,
