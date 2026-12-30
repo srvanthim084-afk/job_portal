@@ -61,6 +61,8 @@ test('load the demo jobs and the page\'s own filter', async () => {
 
   const sandbox = { STATE: { rj: { q: '', loc: '', f: {} } }, Date, Number, String, Math, isNaN };
   vm.createContext(sandbox);
+  vm.runInContext(`${lift(html, 'function tlOneOff(a,b){', 0)}
+${lift(html, 'function tlSearchHit(hay, term){', 0)}`, sandbox);
   vm.runInContext(`
     const norm=v=>String(v||'').trim().toLowerCase();
     const f=()=>STATE.rj.f;

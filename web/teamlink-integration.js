@@ -955,6 +955,28 @@
   }
   dropSampleData();
 
+  /* the "Loading" cover put up by index.html */
+  /* several modules paint again in the first second; the page is shown once they have finished, not while it changes */
+  var uncovering = false;
+  function uncover() {
+    if (uncovering || !document.documentElement) return;
+    uncovering = true;
+    var done = false, quiet = null, watch = null;
+    function show() {
+      if (done) return;
+      done = true;
+      if (watch) watch.disconnect();
+      document.documentElement.classList.remove('tl-booting');
+    }
+    var app = document.getElementById && document.getElementById('app');
+    if (!app || typeof MutationObserver !== 'function') { show(); return; }
+    var wait = function () { clearTimeout(quiet); quiet = setTimeout(show, 350); };
+    watch = new MutationObserver(wait);
+    watch.observe(app, { childList: true, subtree: true });
+    wait();
+    setTimeout(show, 2500);
+  }
+
   var bootTries = 0;
   function boot() {
     dropSampleData();
@@ -964,12 +986,14 @@
       publishGlobals();
       if (!location.hash) location.hash = '#/';
       window.render();
+      uncover();
     }).catch(function (err) {
       TL.ready = true;      // let the app render rather than hang on a blank page
       TL.connected = false;
       publishGlobals();     // diagnosing a failure needs them more, not less
       say(err);
       window.render();
+      uncover();
       /* try again by itself: a server restart or a busy minute should not leave an empty page */
       if (!NO_ORIGIN && bootTries < 3) {
         bootTries += 1;

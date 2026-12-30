@@ -162,6 +162,29 @@ export function daysAgoOf(job, now = Date.now()) {
 
 const MODE_MAP = { 'Work From Office': 'onsite', Hybrid: 'hybrid', Remote: 'remote' };
 
+/* The same forgiving match as the Jobs screen (web/index.html tlSearchHit): exact text, else every word of the search close
+   to a word of the job - same beginning, or one letter wrong / missing / extra. */
+function oneOff(a, b) {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0; let j = 0; let miss = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { i += 1; j += 1; continue; }
+    miss += 1;
+    if (miss > 1) return false;
+    if (a.length > b.length) i += 1; else if (b.length > a.length) j += 1; else { i += 1; j += 1; }
+  }
+  return miss + (a.length - i) + (b.length - j) <= 1;
+}
+function searchHit(hay, term) {
+  if (!term || hay.includes(term)) return true;
+  const words = hay.split(/[^a-z0-9+#.]+/);
+  return term.split(/\s+/).every((w) => hay.includes(w) || (w.length >= 5 && words.some((h) => {
+    let p = 0;
+    while (p < w.length && p < h.length && w[p] === h[p]) p += 1;
+    return p >= Math.max(6, w.length - 4) || oneOff(w, h);
+  })));
+}
+
 /**
  * @param job    the API job shape (toJob) plus `companyName`
  * @param f      normalised filters
@@ -179,7 +202,7 @@ export function jobMatchesFilters(job, f = {}, ctx = {}) {
     if (!voiceMatches(j, f.voice)) return false;
   } else if (q) {
     const hay = norm([j.title, companyName, (j.skills || []).join(' '), j.department].join(' '));
-    if (!q.split(',').map((x) => x.trim()).filter(Boolean).some((t) => hay.includes(t))) return false;
+    if (!q.split(',').map((x) => x.trim()).filter(Boolean).some((t) => searchHit(hay, t))) return false;
   }
   if (f.loc && f.loc !== 'Any Location') {
     if (f.loc === 'Remote') { if (norm(j.mode) !== 'remote') return false; }

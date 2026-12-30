@@ -962,6 +962,19 @@
 <meta name="apple-mobile-web-app-title" content="TeamLink">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#1d6ff2">
+<!-- 2026-12-30: served by the server, the page shows "Loading" until the real data is in. The built-in sample jobs used to be
+     on screen (and clickable, doing nothing useful) while the scripts and data were still arriving. -->
+<style>
+html.tl-booting #app{visibility:hidden}
+html.tl-booting body::after{content:'Loading jobs…';position:fixed;left:0;right:0;top:42%;text-align:center;font:600 16px system-ui,sans-serif;color:#4338ca}
+</style>
+<script>
+if(/^https?:$/.test(location.protocol)){
+  document.documentElement.classList.add('tl-booting');
+  /* never left covered: if something fails to load, show the page after 45 seconds */
+  setTimeout(function(){ document.documentElement.classList.remove('tl-booting'); }, 45000);
+}
+</script>
 </head><body><div id="app"></div>
 <div id="toastHost"></div>
 
@@ -1377,6 +1390,31 @@ function currentRoute(){
   if(qs) qs.split('&').forEach(kv=>{ const [k,v]=kv.split('='); if(k) params[k]=decodeURIComponent(v||''); });
   return { parts, params };
 }
+/* Job search that forgives spelling: "radiologiost" and "radiologist" both find Radiology. Exact text first; else every word of
+   the search must be close to a word of the job (same beginning, or one letter wrong / missing / extra). */
+function tlOneOff(a,b){
+  if(Math.abs(a.length-b.length)>1) return false;
+  var i=0,j=0,miss=0;
+  while(i<a.length && j<b.length){
+    if(a[i]===b[j]){ i++; j++; continue; }
+    if(++miss>1) return false;
+    if(a.length>b.length) i++; else if(b.length>a.length) j++; else { i++; j++; }
+  }
+  return miss + (a.length-i) + (b.length-j) <= 1;
+}
+function tlSearchHit(hay, term){
+  hay=String(hay||'').toLowerCase(); term=String(term||'').toLowerCase().trim();
+  if(!term || hay.indexOf(term)>=0) return true;
+  var words=hay.split(/[^a-z0-9+#.]+/);
+  return term.split(/\s+/).every(function(w){
+    if(hay.indexOf(w)>=0) return true;
+    if(w.length<5) return false;
+    return words.some(function(h){
+      var p=0; while(p<w.length && p<h.length && w[p]===h[p]) p++;
+      return p>=Math.max(6,w.length-4) || tlOneOff(w,h);
+    });
+  });
+}
 function requireRole(role){
   if(!STATE.session || STATE.session.role !== role){
     /* NOT BEFORE WE KNOW. Several scripts paint while the page is still
@@ -1413,9 +1451,14 @@ function render(){
     html = `<div class="wrap" style="padding:60px 24px"><h1>Something needs a fresh click</h1><p style="color:var(--text-soft);margin-top:10px">Try the TeamLink logo to return home.</p></div>`;
   }
   document.getElementById('app').innerHTML = html;
-  window.scrollTo(0,0);
+  /* A new page starts at the top. A repaint of the SAME page that nobody asked for (data arriving in the background) leaves
+     the person where they were: jumping to the top is what looked like the page blinking. */
+  if(location.hash !== tlPaintedHash || Date.now() - tlLastInput < 1500) window.scrollTo(0,0);
+  tlPaintedHash = location.hash;
   afterRender();
 }
+var tlPaintedHash = null, tlLastInput = 0;
+['pointerdown','keydown'].forEach(function(t){ document.addEventListener(t, function(){ tlLastInput = Date.now(); }, true); });
 function afterRender(){
   // per-page mount hooks
   if(location.hash.startsWith('#/ai-pipeline')) mountAIPipeline();
@@ -1740,7 +1783,7 @@ function filterJobsAdvanced(f){
   return DATA.openJobs().filter(j=>{
     if(STATE.hiddenJobs.has(j.id)) return false;
     const co = DATA.companyById(j.companyId);
-    if(q && !(j.title.toLowerCase().includes(q) || j.skills.some(s=>s.toLowerCase().includes(q)) || co.name.toLowerCase().includes(q))) return false;
+    if(q && !tlSearchHit([j.title,co.name].concat(j.skills||[]).join(' '), q)) return false;
     if(loc && !j.location.toLowerCase().includes(loc)) return false;
     if(f.locations && f.locations.length && !f.locations.includes(j.location)) return false;
     if(f.exp && j.exp!==f.exp) return false;
@@ -12112,7 +12155,7 @@ window.INDIA_COORDS = {
     return DATA.openJobs().filter(j=>{
       if(STATE.hiddenJobs.has(j.id)) return false;
       const co = DATA.companyById(j.companyId);
-      if(q && !(j.title.toLowerCase().includes(q) || j.skills.some(sk=>sk.toLowerCase().includes(q)) || co.name.toLowerCase().includes(q))) return false;
+      if(q && !tlSearchHit([j.title,co.name].concat(j.skills||[]).join(' '), q)) return false;
       if(!typedLocMatch(j, f.loc, distKm)) return false;
       if(f.locations && f.locations.length && !f.locations.includes(j.location)) return false;
       if(!geoSelMatch(j, geo, distKm)) return false;
@@ -15002,7 +15045,7 @@ a.rec-nav-link{text-decoration:none}
     const q=norm(STATE.rj.q);
     if(q){
       const hay=norm([j.title,r.company.name,(j.skills||[]).join(' '),j.department].join(' '));
-      if(!q.split(',').map(x=>x.trim()).filter(Boolean).some(t=>hay.includes(t))) return false;
+      if(!q.split(',').map(x=>x.trim()).filter(Boolean).some(t=>tlSearchHit(hay,t))) return false;
     }
     if(STATE.rj.loc&&STATE.rj.loc!=='Any Location'){
       if(STATE.rj.loc==='Remote'){ if(norm(j.mode)!=='remote') return false; }
@@ -16129,7 +16172,7 @@ a.rec-nav-link{text-decoration:none}
     const st=tlLocState('candHome');
     const sel=(STATE.rj.f&&STATE.rj.f.exp&&STATE.rj.f.exp[0])||'';
     return `<section class="cp-hero cd-hero" style="padding:22px 22px 20px">
-      <h1 style="margin:0 0 3px">Find your next opportunity</h1>
+      <h1 style="margin:0 0 3px;color:#fff">Find your next opportunity</h1>
       <p style="margin:0 0 14px">${DATA.openJobs().length} live roles · AI-matched to your profile</p>
       <div class="fields">
         <div><label>Keyword / skills / job title</label>

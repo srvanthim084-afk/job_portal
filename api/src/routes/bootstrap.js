@@ -59,31 +59,34 @@ export default function bootstrapRoutes() {
          keep every row RLS lets them read: that is the ATS, not the Jobs page. */
       const staff = !!session && ['recruiter', 'admin', 'bde', 'client'].includes(session.role);
       const jobs        = await c.query(`select *, ${JOB_RECORD_COLS} from jobs_with_counts
-        ${staff ? '' : `where ${teamlinkOnly()} or id in (select job_id from applications)`}
+        ${staff ? '' : `where ${teamlinkOnly()}${session ? ' or id in (select job_id from applications)' : ''}`}
         order by published_at desc nulls last, id`);
       /* 0173: a BDE's page loads only their team's candidates */
-      const candidates  = session && session.role === 'recruiter'
+      /* A VISITOR WHO IS NOT SIGNED IN is shown none of the people or their files (row level security already returns
+         nothing), so those tables are not scanned at all: with tens of thousands of candidates that scan was most of the
+         time the jobs page took to open. */
+      const candidates  = !session ? empty : session.role === 'recruiter'
         ? await c.query(`select * from candidates
             where (select not pool_is_limited($1)) or id in (select pool_visible_ids($1)) order by id`, [session.profileId])
         : await c.query(`select * from candidates order by id`);
       /* 0133: for a candidate, whether each AI interview is still open (and why not) - the job may be one
          they can no longer read, so the page cannot work this out itself */
-      const applications= session && session.role === 'candidate'
+      const applications= !session ? empty : session.role === 'candidate'
         ? await c.query(`select a.*, w.open as ai_interview_open, w.reason as ai_interview_closed_reason
                            from applications a left join lateral ai_interview_window(a.id) w on true
                           order by a.applied_at desc`)
         : await c.query(`select * from applications order by applied_at desc`);
-      const interviews  = await c.query(`select * from interviews order by scheduled_date desc nulls last`);
-      const offers      = await c.query(`select * from offers order by extended_at desc`);
+      const interviews  = session ? await c.query(`select * from interviews order by scheduled_date desc nulls last`) : empty;
+      const offers      = session ? await c.query(`select * from offers order by extended_at desc`) : empty;
       const notifications = session
         ? await c.query(`select * from notifications order by created_at desc limit 200`)
         : empty;
-      const recruiters  = await c.query(`select * from recruiters order by name`);
-      const clients     = await c.query(`select * from client_users order by name`);
+      const recruiters  = session ? await c.query(`select * from recruiters order by name`) : empty;
+      const clients     = session ? await c.query(`select * from client_users order by name`) : empty;
       // A BDE reads the pool and pushes records out to the agency's ATS; the
       // pipeline screens they reuse look their profile up by id, the same way
       // they do for a recruiter.
-      const bdes        = await c.query(`select * from bde_users order by name`);
+      const bdes        = session ? await c.query(`select * from bde_users order by name`) : empty;
       const admins      = await c.query(`select * from admins limit 1`);
       const stages      = await c.query(
         `select id, label, kanban, candidate_label, owner, next_stage
