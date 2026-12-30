@@ -76,6 +76,46 @@ function labelled(lines, label) {
   return '';
 }
 
+/*
+ * SHINE'S "EMAIL CAMPAIGN" RESPONSE (2026-12-30, HR's mailbox: 97 of 100 waiting with no name):
+ *
+ *     Hi <account>, you just received an application for your email campaign
+ *     Urgent | Hiring For Hr Recruiter- Walk In Drive
+ *     VV                       <- avatar initials
+ *     Vadlakunda Vennela
+ *
+ * The name is the first line of the candidate's card, after the campaign's title. Only that line is trusted: when it does not read
+ * like a person's name the message still waits for a human. The rest comes from the labelled lines and the attached CV.
+ */
+const squash = (v) => clean(v).toLowerCase().replace(/[^a-z0-9]+/g, '');
+function personName(line) {
+  let l = clean(line);
+  const lead = /^([A-Z]{1,2})\s+(.+)$/.exec(l);             // initials on the same line as the name
+  if (lead && lead[2].split(' ').map((w) => w[0]).join('').toUpperCase().startsWith(lead[1])) l = lead[2];
+  if (!/^[A-Za-z][A-Za-z .'-]{1,59}$/.test(l) || l.split(' ').length > 5) return '';
+  if (/\b(resume|profile|view|download|experience|education|skills|location|shine|application|candidate|apply)\b/i.test(l)) return '';
+  return l;
+}
+function parseCampaign(lines, appliedRole) {
+  const start = lines.findIndex((l) => /received an application for your email campaign/i.test(l));
+  if (start < 0 || !appliedRole) return null;
+  const role = squash(appliedRole);
+  const card = lines.slice(start + 1, start + 10)
+    .filter((l) => !/^[A-Za-z]{1,2}$/.test(l) && !(squash(l) && role.includes(squash(l))));
+  const name = personName(card[0]);
+  if (!name) return null;
+  return {
+    name,
+    title: '',
+    location: blank(labelled(lines, 'location') || labelled(lines, 'current location')),
+    appliedRole,
+    experience: blank(labelled(lines, 'experience')),
+    preferredLocation: blank(labelled(lines, 'desired location')),
+    education: blank(labelled(lines, 'education')),
+    skills: labelled(lines, 'skills').replace(/\.\.\.\s*more$/i, '').split(/[,|]/).map(clean).filter(Boolean).slice(0, 40),
+  };
+}
+
 /**
  * Read one Shine response.
  *
@@ -118,7 +158,7 @@ export function parseShine(message = {}) {
   appliedRole = appliedRole.replace(/^(an?|the)\s+/i, '');
 
   const at = lines.findIndex((l) => /candidate profile is detailed below/i.test(l));
-  if (at < 0) return null;
+  if (at < 0) return parseCampaign(lines, appliedRole);
 
   /*
    * The three unlabelled lines after the heading, skipping the avatar

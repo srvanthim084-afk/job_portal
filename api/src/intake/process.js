@@ -1656,6 +1656,10 @@ export async function syncMailbox(session, mailboxId,
     }
   }
 
+  if (mailbox.source === 'shine') {
+    imported += (await rereadNoName(session, mailboxId).catch((err) => { console.error('[intake] re-reading failed:', err.message); return { imported: 0 }; })).imported;
+  }
+
   await withUser(ENGINE, (c) => c.query(`select mailbox_synced($1,null)`, [mailboxId]));
   /* 0135: the sync, in the audit log (counts only - no names, no message content) */
   if (mailbox.source) {
@@ -1812,6 +1816,48 @@ export async function mapMessage(session, { messageId, jobId, actor }) {
  * @param ids  only these message ids (what the caller may see); null = every message waiting
  * @returns {{tried, imported, stillWaiting, failed}}
  */
+/*
+ * SHINE MAILS THAT WAITED BECAUSE THE READER DID NOT KNOW THEIR FORMAT are read again from the stored message by the mailbox's next
+ * sync (2026-12-30: "direct ga job portal ki sync ayi import avvali"). Each is tried once: one that still has no name keeps waiting,
+ * with a reason that says it was read again. Nobody is written to (hold), as with any re-import.
+ */
+const NO_NAME = 'No candidate name could be read from this email.';
+export async function rereadNoName(session, mailboxId, { limit = 100 } = {}) {
+  const rows = await withUser(ENGINE, async (c) => (await c.query(
+    `select id from email_messages where mailbox_id = $2 and status = 'needs_review' and reason = $3 and application_id is null
+      order by received_at desc nulls last limit $1`, [limit, mailboxId, NO_NAME])).rows);
+  let imported = 0;
+  for (const { id: messageId } of rows) {
+    try {
+      const row = await withUser(ENGINE, async (c) => (await c.query(
+        `select m.*, b.recruiter_id, b.rules, b.address, b.source, b.status as mailbox_status
+           from email_messages m join email_mailboxes b on b.id = m.mailbox_id where m.id = $1`, [messageId])).rows[0]);
+      if (!row || row.mailbox_status === 'disconnected') break;
+      let out = null;
+      if (row.raw) {
+        const body = bodyOf(row.raw);
+        const attachments = attachmentsOf(row.raw);
+        const message = {
+          messageId: row.message_id, from: row.from_address, to: row.to_address, subject: row.subject,
+          text: (typeof body === 'string' ? body : body.text) || row.raw, raw: row.raw, attachments, receivedAt: row.received_at,
+          attachmentName: (attachments[0] && attachments[0].filename) || row.attachment_name,
+          hasAttachment: attachments.length > 0 || row.has_attachment,
+        };
+        const mailbox = { id: row.mailbox_id, address: row.address, recruiter_id: row.recruiter_id, rules: row.rules || {}, source: row.source };
+        out = await processMessage(session, { mailbox, message, rowId: messageId, provider: row.source || 'all', hold: true });
+        if (out.applicationId || out.status === 'processed') imported += 1;
+      }
+      await withUser(ENGINE, (c) => c.query(
+        `select email_message_result($1,'needs_review',$2,null,null,null) where exists
+           (select 1 from email_messages where id = $1 and status = 'needs_review' and reason = $3)`,
+        [messageId, `${NO_NAME} (read again)`, NO_NAME]));
+    } catch (err) {
+      console.error('[intake] a waiting message could not be read again:', err.message);
+    }
+  }
+  return { tried: rows.length, imported };
+}
+
 export async function reprocessUnmapped(session, { ids = null, limit = 300 } = {}) {
   const rows = await withUser(ENGINE, async (c) => (await c.query(
     `select m.id from email_messages m
