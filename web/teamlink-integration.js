@@ -7012,9 +7012,12 @@
         openingPortal = false;
         staffClose();
         staffSay('Signed in as ' + r.recruiter.name, '👤');
-        return TL.refresh().then(function () {
-          window.location.hash = '#/recruiter/home';
-        });
+        /* This session is not the HRMS (TeamLink) one: forget that, or it would be taken for an ended HRMS
+           session and TeamLink would sign the admin straight back in over the recruiter. Then load the page
+           fresh, so nothing of the admin's data stays on screen or is saved as the recruiter. */
+        if (window.TLHrmsSso && window.TLHrmsSso.leave) window.TLHrmsSso.leave();
+        window.location.hash = '#/recruiter/home';
+        window.location.reload();
       })
       .catch(function (e) {
         openingPortal = false;

@@ -124,6 +124,9 @@
     fetchStatus().then(function (st) {
       if (st && st.viaHrms) { status = st; return; }
       clearInterval(beat); beat = null;
+      // Somebody else is signed in here now (a password login, or an admin's "Open as recruiter" in another
+      // tab): that is not the HRMS session ending, so TeamLink must not sign the old person in over them.
+      if (st && st.signedIn && !st.ended) { status = st; forget(); return; }
       if (!goHrms(location.hash)) forget();
     }).catch(function () { /* offline: the server decides on the next call */ });
   }
@@ -222,7 +225,15 @@
 
   fetchStatus().then(apply, function () { apply({}); });
 
+  /** This browser is being signed in as somebody else on purpose: the HRMS session no longer applies here. */
+  function leave() {
+    if (beat) { clearInterval(beat); beat = null; }
+    status = { viaHrms: false };
+    forget();
+  }
+
   window.TLHrmsSso = {
+    leave: leave,
     status: function () { return status; },
     goHrms: goHrms,
     _idleMs: function () { return Date.now() - lastActivity; },

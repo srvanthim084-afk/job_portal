@@ -68,6 +68,7 @@ export default function hrmsSsoRoutes() {
       idleMinutes: Math.round(cfg.idleMs / 60_000),
       viaHrms: !!(req.session && req.session.hrmsSid),
       ended: !!req.hrmsSessionEnded,
+      signedIn: !!req.session,
     });
   });
 
