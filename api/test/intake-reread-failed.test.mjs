@@ -34,13 +34,17 @@ test('only the failed mails are fetched and imported, nobody is written to, and 
   provider.fetchNew = async (_box, opts) => {
     asked = opts;
     return [{ messageId: 'm_ok', from: 'recruiters@alerts.shine.com', to: 'inbox@tl-mailbox-test.in', subject: 'Email Response-Hiring for Radiologist',
-      text: 'You have received an email response for Hiring for Radiologist.\nThe candidate profile is detailed below:\nR\nReena Rao\nTechnician\nBhopal\nExperience: 3 Yrs', receivedAt: new Date(), attachments: [] }];
+      text: 'You have received an email response for Hiring for Radiologist.\nThe candidate profile is detailed below:\nR\nReena Rao\nTechnician\nBhopal\nExperience: 3 Yrs 6 Month\nDesired Location: Indore', receivedAt: new Date(), attachments: [{ filename: 'Reena Rao.txt', size: 200,
+        buffer: Buffer.from('Reena Rao\nEmail: reena.rao@cand-mailbox-test.in\nPhone: 9876501234\nSkills: CT scan, MRI safety\nEducation: PG Diploma Radiology\nExperience: 3 years as technician at a hospital in Bhopal.\n') }] }];
   };
   try {
     const out = await rereadFailed(null, 'mb_rf');
     assert.deepEqual([...asked.only].sort(), ['m_gone', 'm_ok']);
     assert.equal(out.tried, 2);
     assert.equal((await q(`select count(*)::int n from candidates where name = 'Reena Rao'`))[0].n, 1);
+    const c = (await q(`select phone, email, location, preferred_location, exp, exp_years::float y from candidates where name = 'Reena Rao'`))[0];
+    assert.deepEqual([c.phone, c.email, c.location, c.preferred_location, c.exp, c.y],
+      ['9876501234', 'reena.rao@cand-mailbox-test.in', 'Bhopal', 'Indore', '3 Yrs 6 Month', 3.5]);
     assert.match((await q(`select reason from email_messages where id = 'm_gone'`))[0].reason, /read again/);
     assert.notEqual((await q(`select status from email_messages where id = 'm_ok'`))[0].status, 'failed');
     assert.equal((await rereadFailed(null, 'mb_rf')).tried, 0);

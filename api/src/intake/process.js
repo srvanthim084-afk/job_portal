@@ -65,6 +65,15 @@ import { bodyOf, attachmentsOf } from './mime.js';
  * over. The file is still stored and the person is still created - a
  * name and a role in front of a recruiter beats nothing.
  */
+/* The resume's mobile: a ten-digit number starting 0-5 is a landline or some other number, not somebody's phone. */
+const mobileOf = (cv) => [cv.phone, cv.altPhone].filter(Boolean)
+  .find((p) => !/^(\+?91|0)?[0-5]\d{9}$/.test(String(p).replace(/[\s()-]/g, ''))) || '';
+/* "3 Yrs 6 Month" (Shine's own words) as years: 3.5 */
+const yearsOf = (v) => {
+  const m = /(\d{1,2})\s*(?:yrs?|years?)(?:\s*(\d{1,2})\s*months?)?/i.exec(String(v || ''));
+  return m ? Math.round((Number(m[1]) + Number(m[2] || 0) / 12) * 10) / 10 : undefined;
+};
+
 const cvRead = new WeakMap();
 function fieldsFromAttachedCv(message) {
   if (!cvRead.has(message)) cvRead.set(message, readAttachedCv(message));
@@ -533,12 +542,12 @@ export async function processMessage(session, { mailbox, message, rowId, provide
         ...parsed.candidate,
         name: sh.name,
         email: fromCv.email || '',
-        phone: fromCv.phone || fromCv.altPhone || '',
+        phone: mobileOf(fromCv),
         appliedRole: sh.appliedRole || (parsed.candidate || {}).appliedRole || '',
         location: sh.location || fromCv.location || '',
         preferredLocation: sh.preferredLocation || fromCv.preferredLocation || '',
         experience: sh.experience || fromCv.expYears || '',
-        expYears: sh.expYears || fromCv.expYears || null,
+        expYears: sh.expYears ?? yearsOf(sh.experience) ?? (fromCv.expYears || null),
         currentCtc: sh.currentCtc || fromCv.currentCtc || '',
         noticePeriod: fromCv.noticePeriod || '',
         education: sh.education || fromCv.education || '',
@@ -565,7 +574,7 @@ export async function processMessage(session, { mailbox, message, rowId, provide
   const cv = await fieldsFromAttachedCv(message);
   let cvEmail = String(cv.email || '').toLowerCase();
   if (cvEmail && await notTheCandidates(cvEmail, mailbox)) cvEmail = '';
-  const cvPhone = cv.phone || cv.altPhone || '';
+  const cvPhone = mobileOf(cv);
   if (!c.name && cv.name) c.name = cv.name;
   if (!c.email && cvEmail) c.email = cvEmail;
   if (!c.phone && cvPhone) c.phone = cvPhone;
