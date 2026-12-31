@@ -5632,8 +5632,20 @@ function pageRecruiterDash(section, params){
   else if(section==='candidate-profile'){
     const cid = params && params.id;
     const c = cid ? DATA.candidateById(cid) : null;
-    if(!c){
-      content = `<div class="empty-note">Candidate not found. <button class="btn btn-ghost btn-sm" onclick="navigate('/recruiter/candidates')">← Back to Talent Pool</button></div>`;
+    /* A person found by search (HR by the whole number) is not in the list the page was opened with: ask the server once. */
+    const asked = window.tlProfileAsked || (window.tlProfileAsked = {});
+    if(!c && cid && asked[cid]!=='no' && window.TL && TL.api){
+      if(asked[cid]!=='busy'){
+        asked[cid]='busy';
+        TL.api.get('/candidates/'+encodeURIComponent(cid)).then(function(r){
+          if(r && r.candidate){ delete asked[cid]; if(!DATA.candidateById(cid)) DATA.candidates.push(r.candidate); }
+          else asked[cid]='no';
+          render();
+        }, function(){ asked[cid]='no'; render(); setTimeout(function(){ delete asked[cid]; }, 3000); });
+      }
+      content = `<div class="empty-note">Opening profile…</div>`;
+    } else if(!c){
+      content = `<div class="empty-note">Candidate not found. Search the full mobile number in Talent Pool again, then open. <button class="btn btn-ghost btn-sm" onclick="navigate('/recruiter/candidates')">← Back to Talent Pool</button></div>`;
     } else {
       const candApps = apps.filter(a=>a.candidateId===c.id);
       const allTechSkills = [...new Set([...(c.skills||[]), ...(c.technicalSkills||[])])];
