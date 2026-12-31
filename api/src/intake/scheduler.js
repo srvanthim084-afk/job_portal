@@ -12,6 +12,7 @@
  * message_id) - so running it twice imports nothing twice.
  */
 import { syncAll, reprocessUnmapped } from './process.js';
+import { fillShineHrCandidates } from './shine-hr-fill.js';
 
 const EVERY_MS = Number(process.env.INTAKE_SYNC_MS || 5 * 60 * 1000);
 
@@ -27,6 +28,12 @@ export async function tick() {
   if (running) return { skipped: 'a sync is already running' };
   running = true;
   try {
+    /* A one-off fill of the HR mailbox's Shine candidates; after it has run this is one small query. */
+    try {
+      const hr = await fillShineHrCandidates();
+      if (hr.filled) console.log(`[intake] ${hr.filled} HR mailbox candidate(s) filled from their Shine mails`);
+    } catch (err) { console.error('[intake] the HR fill failed:', err.message); }
+
     const out = await syncAll(SYSTEM, { onlyAuto: true });
     const imported = out.reduce((n, x) => n + (x.imported || 0), 0);
     const mapping = out.reduce((n, x) => n + (x.needsMapping || 0), 0);
