@@ -105,6 +105,31 @@ export default function candidateRoutes() {
     res.json({ colleges: rows });
   }));
 
+  /* HR sees only HR's own people (0189), but "Add Candidate" refuses a number anybody holds. So a WHOLE mobile number typed
+     into the search box shows HR that one person, and lets them open the profile. Nothing else widens. Held in memory:
+     after a restart HR searches the number again. A private record stays private (the database policy). */
+  const hrLooked = new Map();   // recruiter id -> ids they found by the whole number
+  async function hrNumberSearch(c, session, text) {
+    if (session.role !== 'recruiter') return [];
+    const t = String(text || '').trim();
+    if (!/^[\d\s()+.-]+$/.test(t)) return [];
+    const d = t.replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, '');
+    if (d.length !== 10) return [];
+    const hr = await c.query(`select 1 from recruiters where id=$1 and upper(coalesce(department,'')) = 'HR'`, [session.profileId]);
+    if (!hr.rows.length) return [];
+    const ids = (await c.query(
+      `select id from candidates
+        where right(regexp_replace(coalesce(phone,''),     '\\D', '', 'g'), 10) = $1
+           or right(regexp_replace(coalesce(alt_phone,''), '\\D', '', 'g'), 10) = $1
+        limit 5`, [d])).rows.map((x) => x.id);
+    if (ids.length) {
+      const seen = hrLooked.get(session.profileId) || new Set();
+      ids.forEach((id) => seen.add(id));
+      hrLooked.set(session.profileId, seen);
+    }
+    return ids;
+  }
+
   r.get('/candidates', requireAuth(), requireRole('recruiter', 'admin', 'client'),
     wrap(async (req, res) => {
       const q = req.query;
@@ -179,6 +204,7 @@ export default function candidateRoutes() {
         /* the search box: words, "phrases", -without, OR (src/search/keyword.js). Staff search the resume text too. */
         const deep = STAFF_ROLES.includes(req.session.role);
         const boxText = String(q.q || '').trim();
+        const hrFound = await hrNumberSearch(c, req.session, boxText);
         let parsed = null, scores = null;
         if (boxText) {
           /*
@@ -578,7 +604,7 @@ export default function candidateRoutes() {
                          and availability_status in ('actively_looking', 'open_to_offers'))`);
           }
           push(`(${frags.join(' or ')})`);
-        } else if (staffCaller && String(q.availabilityAll) !== 'true' && !q.jobId && !stages.length) {
+        } else if (staffCaller && String(q.availabilityAll) !== 'true' && !q.jobId && !stages.length && !hrFound.length) {
           push(`availability_status not in ('not_looking', 'placed')`);
         }
 
@@ -589,7 +615,9 @@ export default function candidateRoutes() {
         }
         if (req.session.role === 'recruiter') {
           params.push(req.session.profileId);
-          push(`((select not pool_is_limited($${params.length})) or candidates.id in (select pool_visible_ids($${params.length})))`);
+          const me = params.length;
+          params.push(hrFound);
+          push(`((select not pool_is_limited($${me})) or candidates.id in (select pool_visible_ids($${me})) or candidates.id = any($${params.length}::text[]))`);
         }
         const clause = where.length ? `where ${where.join(' and ')}` : '';
 
@@ -794,7 +822,7 @@ export default function candidateRoutes() {
       const { rows } = await c.query(`select * from candidates where id=$1`, [req.params.id]);
       if (!rows.length) return null;
       /* 0173: a BDE opens only their team's candidates */
-      if (req.session.role === 'recruiter' && !(await c.query(
+      if (req.session.role === 'recruiter' && !hrLooked.get(req.session.profileId)?.has(req.params.id) && !(await c.query(
         'select (not pool_is_limited($1)) or $2 in (select pool_visible_ids($1)) as ok', [req.session.profileId, req.params.id])).rows[0].ok) return null;
       const apps = await c.query(`select * from applications where candidate_id=$1`, [req.params.id]);
       /* The repeatable sections of the manual entry form (migration

@@ -62,7 +62,6 @@ test('the department filter counts the importer\'s department when the list was 
   assert.ok(!(await q(`select department_candidate_ids('Education') as id`)).some((r) => r.id === 'c_nomark'));
 });
 
-test('shutdown', async () => { server.close(); setTimeout(() => process.exit(), 500); });
 
 test('HR sees only HR\'s own people, not the whole database (0189)', async () => {
   await q(`insert into recruiters (id, user_id, name, email, company_id, department) values ('r_hr', null, 'Hr', 'hr.dp@tl-sink.local', 'co_dp', 'HR')`);
@@ -70,3 +69,23 @@ test('HR sees only HR\'s own people, not the whole database (0189)', async () =>
   assert.deepEqual((await q(`select pool_visible_ids('r_hr') as id`)).map((r) => r.id).filter((v, n, a) => a.indexOf(v) === n), ['c_hr']);
   assert.ok((await q(`select pool_visible_ids('r_med') as id`)).some((r) => r.id === 'c_nobody'));
 });
+
+test('HR: a whole mobile number finds the one person, and only then can HR open them', async () => {
+  const { hashPassword } = await import('../src/auth.js');
+  const [u] = await q(`insert into users (email, password_hash, role) values ('hr2.dp@tl-sink.local', $1, 'recruiter') returning id`,
+    [await hashPassword('Test12345pw')]);
+  await q(`insert into recruiters (id, user_id, name, email, company_id, department) values ('r_hr2', $1, 'Hr2', 'hr2.dp@tl-sink.local', 'co_dp', 'HR')`, [u.id]);
+  await q(`update candidates set phone = '+91 91829 00001' where id = 'c_eduheld'`);
+  const hr = makeClient(BASE);
+  await hr.get('/api/health');
+  assert.equal((await hr.post('/api/auth/login', { email: 'hr2.dp@tl-sink.local', password: 'Test12345pw', role: 'recruiter' })).status, 200);
+  const ids = async (text) => (await hr.get('/api/candidates?q=' + encodeURIComponent(text))).body.candidates.map((x) => x.id);
+  assert.notEqual((await hr.get('/api/candidates/c_eduheld')).status, 200);
+  assert.deepEqual(await ids('91829000'), []);
+  assert.deepEqual(await ids('9182900001'), ['c_eduheld']);
+  assert.equal((await hr.get('/api/candidates/c_eduheld')).status, 200);
+  assert.notEqual((await hr.get('/api/candidates/c_medpool')).status, 200);
+  assert.deepEqual((await med.get('/api/candidates?q=9182900001')).body.candidates, []);
+});
+
+test('shutdown', async () => { server.close(); setTimeout(() => process.exit(), 500); });
