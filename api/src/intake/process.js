@@ -602,10 +602,14 @@ export async function processMessage(session, { mailbox, message, rowId, provide
     const from = await senderEmail(message, mailbox, source);
     if (from) c.email = from;
   }
-  if (!c.email && !c.phone) {
-    warnings.push('No email address or mobile number could be read from this email or the '
-      + 'attached CV, so this candidate cannot be contacted automatically. Their resume is '
-      + 'on the profile - open it to add the details.');
+  /* A name but no way to reach them is an IMPORT, not a review item (2026-12-31): it is said on the message, with what is true
+     about the resume - many Shine mails carry none. */
+  const noContact = !c.email && !c.phone;
+  const noContactNote = () => `No phone or email in this mail${resumeImport.status === 'none' || !resumeImport.status
+    ? ' and it carried no resume - download the resume from the job board and upload it to add them.'
+    : ' or its resume - open the resume on the profile to add them.'}`;
+  if (noContact) {
+    /* said after the resume is handled, below */
   } else if (!c.email) {
     warnings.push('No email address, so no portal account was created. Add one to invite them.');
   }
@@ -983,11 +987,12 @@ export async function processMessage(session, { mailbox, message, rowId, provide
 
   // Imported either way; `needs_review` means a human has something to
   // finish, not that the import failed.
+  const done = `${candidateIsNew ? 'Candidate created' : 'Existing candidate'}, application ${reference} for ${match.job.title}`;
   return finish(
     warnings.length ? 'needs_review' : 'processed',
     warnings.length
-      ? `${warnings.join(' ')} Application ${reference} for ${match.job.title} was still created.`
-      : `${candidateIsNew ? 'Candidate created' : 'Existing candidate'}, application ${reference} for ${match.job.title}`,
+      ? `${warnings.join(' ')} ${noContact ? `${noContactNote()} ` : ''}Application ${reference} for ${match.job.title} was still created.`
+      : noContact ? `${done}. ${noContactNote()}` : done,
     { candidateId, applicationId, reference, delivery,
       credentialsIssued: !!credentials, resume: resumeImport });
 }

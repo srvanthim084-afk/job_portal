@@ -44,8 +44,25 @@ test('a waiting mail is imported when it is read again, and tried only once', as
   await rereadNoName(null, 'mb_sc');
   assert.equal((await q(`select count(*)::int n from candidates where name = 'Vaani Verma'`))[0].n, 1);
   assert.notEqual((await q(`select reason from email_messages where id = 'msg_ok'`))[0].reason, 'No candidate name could be read from this email.');
+  const ok = (await q(`select status, reason from email_messages where id = 'msg_ok'`))[0];
+  assert.equal(ok.status, 'processed');
+  assert.match(ok.reason, /No phone or email in this mail and it carried no resume/);
   assert.match((await q(`select reason from email_messages where id = 'msg_bad'`))[0].reason, /read again/);
   assert.equal((await rereadNoName(null, 'mb_sc')).tried, 0);
+});
+
+test('rows held only for missing phone and email become imports', async () => {
+  const q = async (sql) => (await dbh.db.query(sql)).rows;
+  const app = (await q(`select id from applications limit 1`))[0].id;
+  const old = 'No email address or mobile number could be read from this email or the attached CV, so this candidate cannot be contacted automatically. Their resume is on the profile - open it to add the details. Application X was still created.';
+  await q(`insert into email_messages (id, mailbox_id, message_id, status, reason, application_id) values
+    ('o1','mb_sc','o1','needs_review','${old}','${app}'),
+    ('o2','mb_sc','o2','needs_review','An attached file (a.pdf) could not be stored as a resume. ${old}','${app}')`);
+  const { readFileSync } = await import('node:fs');
+  await dbh.db.exec(readFileSync(new URL('../../supabase/migrations/0190_no_contact_is_imported.sql', import.meta.url), 'utf8'));
+  const st = async (id) => (await q(`select status from email_messages where id = '${id}'`))[0].status;
+  assert.equal(await st('o1'), 'processed');
+  assert.equal(await st('o2'), 'needs_review', 'a resume that could not be stored still needs a human');
 });
 
 test.after(async () => { try { await dbh?.stop?.(); } catch { /* the test database */ } });
