@@ -1325,6 +1325,10 @@ const STATE = {
 };
 
 function initials(name){ return name.split(' ').map(w=>w[0]).slice(0,2).join('').toUpperCase(); }
+/* Search by mobile number: the last ten digits of each number go into the searched text, and a typed number (spaces, +91
+   or a leading 0 included) is reduced to the same form. Anything with letters is searched as typed. */
+function tlPhoneHay(c){ return [c&&c.phone,c&&c.altPhone].map(v=>String(v||'').replace(/\D/g,'').slice(-10)).filter(Boolean).join(' '); }
+function tlPhoneTerm(t){ const d=String(t).replace(/\D/g,''); if(d.length<5||!/^[\d\s()+.-]+$/.test(t)) return t; return d.replace(/^(91|0)(?=\d{10}$)/,''); }
 function esc(s){ return String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 /* A job or company field for display. A job saved in the database without
    an experience, pay, mode or type label, or a company without an about /
@@ -28346,8 +28350,8 @@ table.data td .tl-af b{white-space:normal}
 
     if(on('q')){
       var hay=[c&&c.name,c&&c.email,c&&c.title,c&&c.currentCompany,
-               a&&a.reference,j&&j.title].filter(Boolean).join(' ').toLowerCase();
-      if(hay.indexOf(f.q.trim().toLowerCase())<0) return false;
+               a&&a.reference,j&&j.title,tlPhoneHay(c)].filter(Boolean).join(' ').toLowerCase();
+      if(hay.indexOf(tlPhoneTerm(f.q.trim().toLowerCase()))<0) return false;
     }
     if(on('role')&&String((j&&j.title)||'')!==f.role) return false;
     if(on('stage')&&String((a&&a.stage)||'applied')!==f.stage) return false;
