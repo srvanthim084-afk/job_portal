@@ -13,7 +13,7 @@ and the job list is filtered exactly as if they had typed and ticked the filters
 1. **The browser listens** (Web Speech API, `SpeechRecognition` /
    `webkitSpeechRecognition`) in the chosen language - English (`en-IN`),
    తెలుగు (`te-IN`) or हिन्दी (`hi-IN`) - remembered on the device. It shows the
-   words live, and stops after about 2 seconds of silence or 15 seconds in all.
+   words live, and stops after about 3 seconds of silence or 30 seconds in all.
 2. **Only the text** goes to `POST /api/search/voice-parse { text, lang }`. No
    audio is recorded or uploaded by TeamLink. (Chrome's own speech recognition
    may use Google's servers; the privacy policy should say so.)

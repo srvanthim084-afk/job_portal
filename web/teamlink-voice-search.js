@@ -17,7 +17,9 @@
  *   - "You said: ..." with the chips it understood; remove a chip, or
  *     Edit to put the words into the ordinary search box
  *   - English / తెలుగు / हिन्दी, remembered on this device
- *   - stops after ~2 s of silence or 15 s in all
+ *   - stops after ~3 s of silence or 30 s in all
+ *   - a 🎤 in the candidate's AI chat boxes too: the words go into the box,
+ *     the candidate reads them and presses Send
  *   - no results: "No jobs for ..." with one tap to drop each chip, and
  *     Nearby places
  */
@@ -53,7 +55,10 @@
    * styles
    * ------------------------------------------------------------------ */
   var css = ''
-    + '.tlvs-mic{display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;flex:0 0 42px;border-radius:50%;border:1px solid #d5e2f5;background:#fff;color:#1d6ff2;font-size:19px;cursor:pointer;margin-right:8px;vertical-align:bottom;box-shadow:0 1px 3px rgba(16,30,54,.08)}'
+    + '.tlvs-say,.tlvs-say-lang{flex:0 0 auto;border:1px solid #dfe7f1;background:#fff!important;color:#26313f!important;border-radius:8px;cursor:pointer;padding:0 9px!important;min-height:36px;font-family:inherit}'
+      + '.tlvs-say.on{background:#fde8e8!important;border-color:#e5484d}'
+      + '.tlvs-say-lang{font-size:11px;font-weight:800}'
+      + '.tlvs-mic{display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;flex:0 0 42px;border-radius:50%;border:1px solid #d5e2f5;background:#fff;color:#1d6ff2;font-size:19px;cursor:pointer;margin-right:8px;vertical-align:bottom;box-shadow:0 1px 3px rgba(16,30,54,.08)}'
     + '.tlvs-mic:hover,.tlvs-mic:focus-visible{border-color:#1d6ff2;outline:none;box-shadow:0 0 0 3px rgba(29,111,242,.18)}'
     + '.cd-hero .tlvs-mic{margin:0 8px 0 0}'
     + '.tlvs-ov{position:fixed;inset:0;z-index:9500;background:rgba(15,25,40,.45);display:flex;align-items:flex-end;justify-content:center}'
@@ -94,9 +99,11 @@
   var MIC = function (surface) {
     return '<button type="button" class="tlvs-mic" data-tlvs="' + surface + '" aria-label="Search by voice" title="Search by voice" onclick="tlvsOpen(\'' + surface + '\')">🎤</button>';
   };
+  function stopIfGone() { if (D.rec && !document.getElementById(D.id)) stopDictate(true); }
   function placeMics() {
     if (!supported()) return;
     addCss();
+    stopIfGone();
     /* public Home / Find jobs */
     var form = document.querySelector('.search-card.smart-search form');
     if (form && !form.querySelector('.tlvs-mic')) {
@@ -187,6 +194,121 @@
     network: 'Voice search needs an internet connection. Check your connection and try again.',
   };
 
+  /* Android's Chrome, listening continuously, repeats itself: "driver",
+     "driver job", "driver job Nellore" arrive as three results. A piece that
+     only grows the one before replaces it. */
+  function joinHeard(list) {
+    var out = [];
+    list.forEach(function (t) {
+      t = String(t || '').replace(/\s+/g, ' ').trim();
+      if (!t) return;
+      var last = out.length ? (out[out.length - 1] + ' ').toLowerCase() : '';
+      var now = (t + ' ').toLowerCase();
+      if (last && now.indexOf(last) === 0) out[out.length - 1] = t;
+      else if (!last || last.indexOf(now) !== 0) out.push(t);
+    });
+    return out.join(' ');
+  }
+  /* what has been heard so far, from the whole result list */
+  function read(ev) {
+    var finals = [], interim = [];
+    for (var i = 0; i < ev.results.length; i++) {
+      var res = ev.results[i];
+      var t = res[0] && res[0].transcript ? res[0].transcript : '';
+      (res.isFinal ? finals : interim).push(t);
+    }
+    var text = joinHeard(finals);
+    var all = joinHeard(finals.concat(interim.join(' ')));
+    return all.indexOf(text) === 0 ? { text: text, interim: all.slice(text.length).trim() } : { text: '', interim: all };
+  }
+
+  /* ------------------------------------------------------------------ *
+   * the mic in the AI chat boxes: speech -> the box itself
+   * ------------------------------------------------------------------ */
+  var D = { rec: null, id: '', timer: null };
+  var CHAT_BOXES = ['cpChatIn', 'assistantInput'];
+  var chatLang = function () { return V.lang || defaultLang(); };
+  var langName = function (l) { return l === 'te-IN' ? 'తె' : l === 'hi-IN' ? 'हि' : 'EN'; };
+  function chatMicState() {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-tlvs-say]'), function (b) {
+      var on = !!D.rec && D.id === b.getAttribute('data-tlvs-say');
+      var icon = on ? '⏹' : '🎤';
+      if (b.textContent !== icon) b.textContent = icon;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('.tlvs-say-lang'), function (b) {
+      var n = langName(chatLang());
+      if (b.textContent !== n) b.textContent = n;
+    });
+  }
+  function stopDictate(discard) {
+    clearInterval(D.timer); D.timer = null;
+    var r = D.rec; D.rec = null;
+    if (r) { try { if (discard) { r.onresult = null; r.abort(); } else r.stop(); } catch (e) { /* already stopped */ } }
+    chatMicState();
+  }
+  window.tlvsDictate = function (id) {
+    var Ctor = SR(), box = document.getElementById(id);
+    if (D.rec) { var same = D.id === id; stopDictate(false); if (same) return; }
+    if (!Ctor || !box) return;
+    abort();
+    var rec;
+    try { rec = new Ctor(); } catch (e) { return; }
+    var before = box.value ? box.value.replace(/\s+$/, '') + ' ' : '';
+    var started = Date.now(), lastHeard = 0;
+    D.rec = rec; D.id = id;
+    rec.lang = chatLang();
+    rec.interimResults = true;
+    rec.continuous = true;
+    rec.onresult = function (ev) {
+      var heard = read(ev), el = document.getElementById(id); /* the chat may have been redrawn */
+      if (el) el.value = (before + (heard.text + ' ' + heard.interim).trim()).slice(0, 2000);
+      lastHeard = Date.now();
+    };
+    rec.onerror = function (ev) {
+      var code = ev && ev.error;
+      if (code === 'aborted') return;
+      stopDictate(true);
+      var el = document.getElementById(id);
+      if (el) el.placeholder = ERR[code] || 'Voice typing stopped. Please try again.';
+    };
+    rec.onend = function () { if (D.rec === rec) stopDictate(false); };
+    try { rec.start(); } catch (e) { D.rec = null; return; }
+    D.timer = setInterval(function () {
+      var now = Date.now();
+      if ((lastHeard && now - lastHeard > 3000) || now - started > 60000) stopDictate(false);
+    }, 250);
+    chatMicState();
+  };
+  window.tlvsSayLang = function () {
+    var at = 0;
+    LANGS.forEach(function (l, i) { if (l[0] === chatLang()) at = i; });
+    V.lang = LANGS[(at + 1) % LANGS.length][0];
+    try { localStorage.setItem(LKEY, V.lang); } catch (e) { /* this device only */ }
+    stopDictate(false);
+  };
+  function placeChatMics() {
+    if (!supported() || !isCand()) return;
+    CHAT_BOXES.forEach(function (id) {
+      var box = document.getElementById(id);
+      if (!box || box.parentNode.querySelector('[data-tlvs-say]')) return;
+      addCss();
+      box.insertAdjacentHTML('afterend',
+        '<button type="button" class="tlvs-say" data-tlvs-say="' + id + '" aria-label="Speak your question" title="Speak your question" onclick="tlvsDictate(\'' + id + '\')">🎤</button>'
+        + '<button type="button" class="tlvs-say-lang" aria-label="Voice language" title="Voice language" onclick="tlvsSayLang()">' + langName(chatLang()) + '</button>');
+      chatMicState();
+    });
+  }
+  /* sending the question ends the listening, so late words do not refill the box */
+  var sentWhileListening = function (e) {
+    if (!D.rec) return;
+    if (e.type === 'keydown' ? e.key === 'Enter' && e.target && e.target.id === D.id
+      : e.target && e.target.closest && e.target.closest('button:not([data-tlvs-say]):not(.tlvs-say-lang)')) stopDictate(true);
+  };
+  document.addEventListener('keydown', sentWhileListening, true);
+  document.addEventListener('click', sentWhileListening, true);
+
   window.tlvsStart = function () {
     var Ctor = SR();
     if (!Ctor) { V.error = 'This browser cannot do voice search. Please type your search instead.'; paint(); return; }
@@ -200,16 +322,10 @@
     rec.continuous = true;
     rec.maxAlternatives = 1;
     V.started = Date.now(); V.lastHeard = Date.now();
-    var finals = [];
     rec.onresult = function (ev) {
-      var interim = '';
-      for (var i = ev.resultIndex || 0; i < ev.results.length; i++) {
-        var res = ev.results[i];
-        var t = res[0] && res[0].transcript ? res[0].transcript : '';
-        if (res.isFinal) finals[i] = t; else interim += t;
-      }
-      V.text = finals.filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
-      V.interim = interim.trim();
+      var heard = read(ev);
+      V.text = heard.text;
+      V.interim = heard.interim;
       V.lastHeard = Date.now();
       paint();
     };
@@ -225,11 +341,11 @@
       finish();
     };
     try { rec.start(); } catch (e) { V.phase = 'idle'; V.error = 'Voice search could not start. Please try again.'; paint(); return; }
-    /* ~2 s of silence after something was said, or 15 s in all */
+    /* ~3 s of silence after something was said, or 30 s in all */
     V.timer = setInterval(function () {
       var now = Date.now();
       var said = V.text || V.interim;
-      if ((said && now - V.lastHeard > 2000) || now - V.started > 15000) window.tlvsStop();
+      if ((said && now - V.lastHeard > 3000) || now - V.started > 30000) window.tlvsStop();
     }, 250);
     paint();
   };
@@ -595,7 +711,13 @@
       r.__tlvs = true;
       window.render = r;
     }
-    try { placeMics(); } catch (e) { /* */ }
+    try { placeMics(); placeChatMics(); } catch (e) { /* */ }
+    /* the chat boxes are redrawn without render() */
+    if (window.MutationObserver) {
+      new MutationObserver(function () {
+        try { placeChatMics(); if (D.rec) chatMicState(); } catch (e) { /* never break a page */ }
+      }).observe(document.body, { childList: true, subtree: true });
+    }
   }
   if (document.readyState === 'complete') install();
   else window.addEventListener('load', install);
