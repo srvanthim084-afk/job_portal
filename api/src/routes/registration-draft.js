@@ -53,6 +53,9 @@ const hashToken = (t) => createHash('sha256').update(String(t || '')).digest('he
 const codeHash = (draftId, code) => createHash('sha256').update(`${draftId}:${code}`).digest('hex');
 const EMAIL_RX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const isProd = () => process.env.NODE_ENV === 'production';
+/** A code may be shown on screen only to someone at the server itself: a request through the web server carries a forwarding header,
+    and the live portal does not run with NODE_ENV=production. */
+const mayShowCode = (req) => !isProd() && !['x-forwarded-for', 'x-real-ip', 'forwarded'].some((h) => req.headers[h] !== undefined);
 const draftLimit = () => {
   const n = parseInt(process.env.REGISTRATION_DRAFT_MAX, 10);
   return Number.isFinite(n) && n > 0 ? n : (isProd() ? 20 : 1000);
@@ -381,7 +384,7 @@ export default function registrationDraftRoutes() {
     /* Not delivered. Outside production the code is shown on screen, said
        to be a development code, so the flow can be used without a mail
        server. In production the candidate is told plainly. */
-    if (!isProd()) {
+    if (mayShowCode(req)) {
       return res.json({ sent: false, email, devCode: code,
         note: 'Email is not being sent from this server (development). Use this code.' });
     }
@@ -441,7 +444,7 @@ export default function registrationDraftRoutes() {
     if (sent.status === 'sent') return res.json({ sent: true, phone: registrationPhone10(phone) });
     /* Not delivered. Outside production the code is shown on screen, said to be a development code, so the flow
        can be used without an SMS gateway. In production the candidate is told plainly. */
-    if (!isProd()) {
+    if (mayShowCode(req)) {
       return res.json({ sent: false, phone: registrationPhone10(phone), devCode: code,
         note: 'SMS is not being sent from this server (development). Use this code.' });
     }

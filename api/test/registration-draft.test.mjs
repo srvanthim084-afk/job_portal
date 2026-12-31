@@ -621,6 +621,15 @@ test('where OTP is required, the older form cannot register straight through /au
   }
 });
 
+test('a code is never shown to a request that came through the web server', async () => {
+  const c = await client();
+  const r = await c.post('/registration/drafts', {});
+  const headers = { 'x-draft-token': r.body.draftToken, 'x-forwarded-for': '203.0.113.9' };
+  const s = await c.post(`/registration/drafts/${r.body.draftId}/phone-otp`, { phone: '9812300045' }, { headers });
+  assert.equal(s.body && s.body.devCode, undefined);
+  assert.ok(s.status >= 500, `told plainly it was not sent (${s.status})`);
+});
+
 test('teardown', async () => {
   await new Promise((r) => server.close(r));
   const { stopBackgroundWork } = await import('../src/app.js');
