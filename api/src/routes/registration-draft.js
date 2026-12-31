@@ -427,14 +427,15 @@ export default function registrationDraftRoutes() {
 
     const code = String(randomInt(100000, 1000000));
     const n = await withUser(null, async (c) => (await c.query(
-      `select registration_phone_otp_issue($1,$2,$3,$4,10) as n`,
+      `select registration_phone_otp_issue($1,$2,$3,$4,5) as n`,
       [req.params.id, hashToken(token), phone, codeHash(req.params.id, code)])).rows[0].n);
     if (n === -2) throw notFound('Your registration session has expired. Please refresh the page and try again.');
     if (n === -3) throw new ApiError(429, CODES.RATE_LIMITED, 'Please wait 30 seconds before asking for another OTP.', { phone: 'Please wait 30 seconds before asking for another OTP.' });
     if (n === -1) throw new ApiError(429, CODES.RATE_LIMITED, 'Too many OTPs requested. Please wait an hour and try again.', { phone: 'Too many OTPs requested. Please try again in an hour.' });
 
-    const text = `${code} is your TeamLink verification code. It is valid for 10 minutes. Do not share it with anyone.`;
-    const sent = await providers.sms.send({ to: phone, text, purpose: 'otp', vars: [code, '10'] })
+    /* Word for word the DLT-approved OTP sentence: the SMS operator drops any other words, while the screen would say "sent". */
+    const text = `Your TeamLink verification OTP is ${code}. This OTP is valid for 5 minutes. Please enter this OTP to verify your mobile number and complete your registration. Do not share it with anyone.`;
+    const sent = await providers.sms.send({ to: phone, text, purpose: 'otp', vars: [code, '5'] })
       .catch((err) => ({ status: 'failed', error: err.message }));
 
     if (sent.status === 'sent') return res.json({ sent: true, phone: registrationPhone10(phone) });
@@ -513,10 +514,9 @@ export async function draftForRegistration({ draftId, draftToken, email, phone }
 
 const registrationPhone10 = (v) => String(v || '').replace(/\D/g, '').slice(-10);
 
-/** The mobile OTP at registration: OFF (the owner removed it from the page) unless REGISTRATION_PHONE_VERIFY=true.
-    The routes and migration 0123 stay, so it can be switched back on without a release. */
+/** The mobile OTP at registration: on unless REGISTRATION_PHONE_VERIFY=false. */
 export function phoneVerifyRequired() {
-  return /^(1|true|yes|on)$/i.test(String(process.env.REGISTRATION_PHONE_VERIFY || '').trim());
+  return !/^(0|false|no|off)$/i.test(String(process.env.REGISTRATION_PHONE_VERIFY || 'true'));
 }
 
 /** Whether an account may ONLY be created through a draft whose email and mobile were verified - not by posting
