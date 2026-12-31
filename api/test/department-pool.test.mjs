@@ -83,6 +83,8 @@ test('HR: a whole mobile number finds the one person, and only then can HR open 
   assert.notEqual((await hr.get('/api/candidates/c_eduheld')).status, 200);
   assert.deepEqual(await ids('91829000'), []);
   assert.deepEqual(await ids('9182900001'), ['c_eduheld']);
+  /* the screen keeps an availability chip picked: the whole number still finds the person */
+  assert.deepEqual((await hr.get('/api/candidates?q=9182900001&availability=actively_looking')).body.candidates.map((x) => x.id), ['c_eduheld']);
   assert.equal((await hr.get('/api/candidates/c_eduheld')).status, 200);
   assert.notEqual((await hr.get('/api/candidates/c_medpool')).status, 200);
   assert.deepEqual((await med.get('/api/candidates?q=9182900001')).body.candidates, []);

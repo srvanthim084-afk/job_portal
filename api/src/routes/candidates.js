@@ -590,7 +590,7 @@ export default function candidateRoutes() {
         const avail = list(q.availability).filter((x) =>
           ['actively_looking', 'open_to_offers', 'not_looking', 'placed', 'unknown', 'not_confirmed'].includes(x));
         const staffCaller = STAFF_ROLES.includes(req.session.role);
-        if (staffCaller && avail.length) {
+        if (staffCaller && avail.length && !hrFound.length) {
           const plain = avail.filter((x) => x !== 'not_confirmed');
           const frags = [];
           if (plain.length) {
