@@ -538,6 +538,8 @@ export async function processMessage(session, { mailbox, message, rowId, provide
         location: sh.location || fromCv.location || '',
         preferredLocation: sh.preferredLocation || fromCv.preferredLocation || '',
         experience: sh.experience || fromCv.expYears || '',
+        expYears: sh.expYears || fromCv.expYears || null,
+        currentCtc: sh.currentCtc || fromCv.currentCtc || '',
         noticePeriod: fromCv.noticePeriod || '',
         education: sh.education || fromCv.education || '',
         // Shine's bare second line is the candidate's DESIGNATION -
@@ -672,6 +674,7 @@ export async function processMessage(session, { mailbox, message, rowId, provide
       fill('education', c.education);
       fill('notice_period', c.noticePeriod);
       fill('exp', c.experience);
+      fill('ctc', c.currentCtc);
       if (c.expYears) {
         vals.push(c.expYears);
         sets.push(`exp_years = coalesce(exp_years, $${vals.length}::numeric)`);

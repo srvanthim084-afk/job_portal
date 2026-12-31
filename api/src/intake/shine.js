@@ -36,6 +36,8 @@
  * before the candidate is created.
  */
 
+import { bodyOf } from './mime.js';
+
 const clean = (v) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
 
 /**
@@ -96,7 +98,52 @@ function personName(line) {
   if (/\b(resume|profile|view|download|experience|education|skills|location|shine|application|candidate|apply)\b/i.test(l)) return '';
   return l;
 }
-function parseCampaign(lines, appliedRole) {
+/*
+ * THE CAMPAIGN CARD HAS NO LABELS (2026-12-31, seen in the real mails): under the name, "15 Yrs 9 Month", "Rs 3.5 Lakh / Yr", the
+ * city, then "Education" (degree line, college line, ...) and "Key skills" (one a line), ending at "Applied". There is no email
+ * address or phone number anywhere in it; those come only from an attached CV.
+ */
+function campaignCard(lines) {
+  const stop = lines.findIndex((l) => /^(applied|updated|view resume|view profile)$/i.test(l));
+  const body = stop < 0 ? lines : lines.slice(0, stop);
+  const at = body.findIndex((l) => /^\d{1,2}\s*Yrs?\s+\d{1,2}\s*Months?$/i.test(l));
+  if (at < 0) return {};
+  const [, y, m] = /^(\d{1,2})\s*Yrs?\s+(\d{1,2})/i.exec(body[at]);
+  const head = (l) => /^(education|key skills)$/i.test(l);
+  let next = at + 1;
+  let salary = '';
+  if (/^(rs\.?|₹)\s.*\/\s*yr$/i.test(body[next] || '')) { salary = /[1-9]/.test(body[next]) ? body[next] : ''; next += 1; }
+  const location = body[next] && !head(body[next]) ? blank(body[next]) : '';
+  const section = (name) => {
+    const from = body.findIndex((l, i) => i > at && l.toLowerCase() === name);
+    if (from < 0) return [];
+    const rest = body.slice(from + 1);
+    const to = rest.findIndex(head);
+    return (to < 0 ? rest : rest.slice(0, to)).filter((l) => l !== '&nbsp;' && blank(l));
+  };
+  const edu = section('education');
+  const education = [];
+  for (let i = 0; i < edu.length; i += 2) education.push(edu[i + 1] ? `${edu[i]} - ${edu[i + 1]}` : edu[i]);
+  return {
+    experience: body[at],
+    expYears: Math.round((Number(y) + Number(m) / 12) * 10) / 10,
+    currentCtc: salary,
+    location,
+    education: education.join('; ').replace(/&amp;/g, '&').slice(0, 500),
+    skills: section('key skills').slice(0, 40),
+  };
+}
+
+/* The card's boxes sit side by side ("15 Yrs 9 MonthRs 0 / YrJalandhar" in the plain text), so it is read from the HTML, one
+   box a line. */
+function cardLines(message, lines) {
+  const html = message.raw ? (bodyOf(message.raw) || {}).html : '';
+  if (!html) return lines;
+  return String(html).replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, '\n')
+    .replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&').split('\n').map(clean).filter(Boolean);
+}
+
+function parseCampaign(lines, appliedRole, message) {
   const start = lines.findIndex((l) => /received an application for your email campaign/i.test(l));
   if (start < 0 || !appliedRole) return null;
   const role = squash(appliedRole);
@@ -104,15 +151,20 @@ function parseCampaign(lines, appliedRole) {
     .filter((l) => !/^[A-Za-z]{1,2}$/.test(l) && !(squash(l) && role.includes(squash(l))));
   const name = personName(card[0]);
   if (!name) return null;
+  const boxes = cardLines(message, lines);
+  const seen = campaignCard(boxes.slice(boxes.findIndex((l) => /received an application for your email campaign/i.test(l)) + 1));
+  const skills = labelled(lines, 'skills').replace(/\.\.\.\s*more$/i, '').split(/[,|]/).map(clean).filter(Boolean).slice(0, 40);
   return {
     name,
     title: '',
-    location: blank(labelled(lines, 'location') || labelled(lines, 'current location')),
+    location: blank(labelled(lines, 'location') || labelled(lines, 'current location')) || seen.location || '',
     appliedRole,
-    experience: blank(labelled(lines, 'experience')),
+    experience: blank(labelled(lines, 'experience')) || seen.experience || '',
+    expYears: seen.expYears || null,
+    currentCtc: seen.currentCtc || '',
     preferredLocation: blank(labelled(lines, 'desired location')),
-    education: blank(labelled(lines, 'education')),
-    skills: labelled(lines, 'skills').replace(/\.\.\.\s*more$/i, '').split(/[,|]/).map(clean).filter(Boolean).slice(0, 40),
+    education: blank(labelled(lines, 'education')) || seen.education || '',
+    skills: skills.length ? skills : (seen.skills || []),
   };
 }
 
@@ -158,7 +210,7 @@ export function parseShine(message = {}) {
   appliedRole = appliedRole.replace(/^(an?|the)\s+/i, '');
 
   const at = lines.findIndex((l) => /candidate profile is detailed below/i.test(l));
-  if (at < 0) return parseCampaign(lines, appliedRole);
+  if (at < 0) return parseCampaign(lines, appliedRole, message);
 
   /*
    * The three unlabelled lines after the heading, skipping the avatar

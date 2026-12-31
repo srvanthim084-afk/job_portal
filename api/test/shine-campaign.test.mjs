@@ -66,3 +66,21 @@ test('rows held only for missing phone and email become imports', async () => {
 });
 
 test.after(async () => { try { await dbh?.stop?.(); } catch { /* the test database */ } });
+
+/* the real card has no labels: the layout seen in HR's mailbox, with a made-up person */
+const plainCard = `<html><body><div>Hi <b>acmeaccount</b>, you just received an application for your email campaign</div><p>${ROLE}</p>
+<table><tr><td>VV</td></tr></table><h1>Vaani Verma</h1><div><span>2 Yrs 6 Month</span><span>Rs 3.5 Lakh / Yr</span><span>Pune</span></div>
+<div>Education</div><div>B.Tech / B.E, Computers</div><div>Example College</div><div>Diploma, Computers</div><div>Example Polytechnic</div>
+<div>Key skills</div><span>python</span><span>sql</span><div>&nbsp;</div><div>Applied</div><div>30 Dec 2026</div><a>View Profile</a></body></html>`;
+
+test('the unlabelled card gives experience, salary, city, education and skills; no contact details exist to read', () => {
+  const mail = raw('VV', 'x').replace(card('VV', 'x'), plainCard);
+  const r = parseShine({ text: bodyOf(mail).text, raw: mail, subject: `Email Response-${ROLE}` });
+  assert.equal(r.name, 'Vaani Verma');
+  assert.equal(r.experience, '2 Yrs 6 Month');
+  assert.equal(r.expYears, 2.5);
+  assert.equal(r.currentCtc, 'Rs 3.5 Lakh / Yr');
+  assert.equal(r.location, 'Pune');
+  assert.equal(r.education, 'B.Tech / B.E, Computers - Example College; Diploma, Computers - Example Polytechnic');
+  assert.deepEqual(r.skills, ['python', 'sql']);
+});
