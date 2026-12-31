@@ -9,7 +9,8 @@ const q = async (sql, args) => (await dbh.db.query(sql, args)).rows;
 
 test('boot', async () => {
   dbh = await startTestDb(5707);
-  applyTestEnv(dbh.url, { PUBLIC_ORIGIN: BASE, DISABLE_BACKGROUND_WORK: 'true' });
+  applyTestEnv(dbh.url, { PUBLIC_ORIGIN: BASE, DISABLE_BACKGROUND_WORK: 'true',
+    HR_LOOKUPS_FILE: (await import('node:os')).tmpdir() + '/tl-hr-lookups-' + process.pid + '.json' });
   const { createApp } = await import('../src/app.js');
   await new Promise((r) => { server = createApp({ logger: { error() {}, log() {} } }).listen(5706, r); });
   const { hashPassword } = await import('../src/auth.js');
@@ -87,6 +88,8 @@ test('HR: a whole mobile number finds the one person, and only then can HR open 
   assert.deepEqual((await hr.get('/api/candidates?q=9182900001&availability=actively_looking')).body.candidates.map((x) => x.id), ['c_eduheld']);
   assert.equal((await hr.get('/api/candidates/c_eduheld')).status, 200);
   assert.notEqual((await hr.get('/api/candidates/c_medpool')).status, 200);
+  /* kept on disk: a restart must not forget what HR had found */
+  assert.ok(JSON.parse((await import('node:fs')).readFileSync(process.env.HR_LOOKUPS_FILE, 'utf8')).r_hr2.includes('c_eduheld'));
   assert.deepEqual((await med.get('/api/candidates?q=9182900001')).body.candidates, []);
 });
 

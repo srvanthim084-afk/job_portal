@@ -9,6 +9,9 @@
  * The filter names match the controls already on the Find Candidates
  * screen, so the existing form can post straight here.
  */
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseKeywords, keywordSql, resumeSnippet, explainMatch } from '../search/keyword.js';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -107,8 +110,16 @@ export default function candidateRoutes() {
 
   /* HR sees only HR's own people (0189), but "Add Candidate" refuses a number anybody holds. So a WHOLE mobile number typed
      into the search box shows HR that one person, and lets them open the profile. Nothing else widens. Held in memory:
-     after a restart HR searches the number again. A private record stays private (the database policy). */
+     kept in var/hr-number-lookups.json, so a restart does not forget it. A private record stays private (the database policy). */
+  const hrLookedFile = process.env.HR_LOOKUPS_FILE || fileURLToPath(new URL('../../../var/hr-number-lookups.json', import.meta.url));
   const hrLooked = new Map();   // recruiter id -> ids they found by the whole number
+  try { for (const [who, ids] of Object.entries(JSON.parse(readFileSync(hrLookedFile, 'utf8')))) hrLooked.set(who, new Set(ids)); } catch { /* none yet */ }
+  const keepHrLooked = () => {
+    try {
+      mkdirSync(dirname(hrLookedFile), { recursive: true });
+      writeFileSync(hrLookedFile, JSON.stringify(Object.fromEntries([...hrLooked].map(([who, ids]) => [who, [...ids].slice(-500)]))));
+    } catch (e) { console.warn('[hr-lookup] not kept:', e.message); }
+  };
   async function hrNumberSearch(c, session, text) {
     if (session.role !== 'recruiter') return [];
     const t = String(text || '').trim();
@@ -126,6 +137,7 @@ export default function candidateRoutes() {
       const seen = hrLooked.get(session.profileId) || new Set();
       ids.forEach((id) => seen.add(id));
       hrLooked.set(session.profileId, seen);
+      keepHrLooked();
     }
     return ids;
   }
