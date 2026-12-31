@@ -1666,6 +1666,7 @@ export async function syncMailbox(session, mailboxId,
 
   if (mailbox.source === 'shine') {
     imported += (await rereadNoName(session, mailboxId).catch((err) => { console.error('[intake] re-reading failed:', err.message); return { imported: 0 }; })).imported;
+    imported += (await rereadFailed(session, mailboxId).catch((err) => { console.error('[intake] re-reading failed mails:', err.message); return { imported: 0 }; })).imported;
   }
 
   await withUser(ENGINE, (c) => c.query(`select mailbox_synced($1,null)`, [mailboxId]));
@@ -1862,6 +1863,46 @@ export async function rereadNoName(session, mailboxId, { limit = 100 } = {}) {
     } catch (err) {
       console.error('[intake] a waiting message could not be read again:', err.message);
     }
+  }
+  return { tried: rows.length, imported };
+}
+
+/*
+ * MAILS THAT FAILED ON A TAKEN CANDIDATE NUMBER (2026-12-31: 851 Shine mails of 3-16 December, "duplicate key ...
+ * candidates_candidate_code"). The number counter was behind the numbers already given out (0191 makes that harmless). They are read
+ * again from the MAILBOX, not from the stored copy - that is cut at 200 KB and would lose the resume - a few at each sync, only those
+ * mails. Nobody is written to (hold). Each is tried once: one that fails again, or is no longer in the mailbox, says so.
+ */
+const TAKEN_NUMBER = 'duplicate key value violates unique constraint "candidates_candidate_code_idx"';
+export async function rereadFailed(session, mailboxId, { limit = 60 } = {}) {
+  const mailbox = await withUser(ENGINE, async (c) =>
+    (await c.query(`select * from email_mailboxes where id=$1`, [mailboxId])).rows[0]);
+  if (!mailbox || mailbox.status === 'disconnected') return { tried: 0, imported: 0 };
+  const rows = await withUser(ENGINE, async (c) => (await c.query(
+    `select id, message_id, received_at from email_messages where mailbox_id = $1 and status = 'failed' and reason = $2
+      order by received_at desc nulls last limit $3`, [mailboxId, TAKEN_NUMBER, limit])).rows);
+  if (!rows.length) return { tried: 0, imported: 0 };
+  const rowOf = new Map(rows.map((r) => [r.message_id, r.id]));
+  const oldest = Math.min(...rows.map((r) => new Date(r.received_at || Date.now()).getTime()));
+  const fetched = await mailboxProvider(mailbox.provider).fetchNew(mailbox,
+    { since: new Date(oldest - 24 * 3600 * 1000), limit: 100000, only: new Set(rowOf.keys()) });
+  let imported = 0;
+  for (const message of fetched) {
+    const rowId = rowOf.get(message.messageId);
+    if (!rowId) continue;
+    try {
+      const out = await processMessage(session, { mailbox, message, rowId, provider: mailbox.source || 'all', hold: true });
+      if (out.applicationId || out.status === 'processed') imported += 1;
+    } catch (err) {
+      console.error('[intake] a failed message could not be read again:', err.message);
+    }
+  }
+  /* through the definer function: a plain update of email_messages changes nothing here */
+  for (const id of rowOf.values()) {
+    await withUser(ENGINE, (c) => c.query(
+      `select email_message_result($1,'failed',$2,null,null,null) where exists
+         (select 1 from email_messages where id = $1 and status = 'failed' and reason = $3)`,
+      [id, `${TAKEN_NUMBER} (read again)`, TAKEN_NUMBER]));
   }
   return { tried: rows.length, imported };
 }

@@ -600,7 +600,7 @@ export async function verifyMailbox(mailbox) {
 
 const imapProvider = {
   name: 'imap',
-  async fetchNew(mailbox, { since, limit = 50, known = null } = {}) {
+  async fetchNew(mailbox, { since, limit = 50, known = null, only = null } = {}) {
     const s = mailboxSecrets(mailbox.address, mailbox);
     if (!s.host || !s.password) {
       const err = new Error(`No IMAP credentials are configured for ${mailbox.address}.`);
@@ -619,6 +619,11 @@ const imapProvider = {
 
       const out = [];
       for (const n of wanted) {
+        if (only) {                                  // just these messages: nothing else is downloaded
+          let id = '';
+          try { id = header(await client.fetchMessageId(n), 'Message-ID'); } catch { continue; }
+          if (!only.has(id)) continue;
+        }
         if (known && known.size) {
           let id = '';
           try { id = header(await client.fetchMessageId(n), 'Message-ID'); } catch { /* read it in full below */ }
