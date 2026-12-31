@@ -1339,6 +1339,8 @@ function orNS(v, fallback){
   const s = v==null ? '' : String(v).trim();
   return (!s || s==='undefined' || s==='null') ? esc(fallback==null?'Not specified':fallback) : esc(s);
 }
+function tlPct(n){ return n==null||n===''||!isFinite(n) ? '—' : n+'%'; }
+function tlAvgPct(list){ const v=list.map(x=>Number(x.matchScore==null?NaN:x.matchScore)).filter(isFinite); return v.length?Math.round(v.reduce((s,n)=>s+n,0)/v.length)+'%':'—'; }
 function scoreClass(n){ return n>=80?'hi':n>=65?'mid':'lo'; }
 function scoreColor(n){ return n>=80?'var(--ok-600)':n>=65?'var(--warn-600)':'var(--bad-600)'; }
 function stageBadge(stageId, audience){
@@ -2448,17 +2450,17 @@ function pageCompany(companyId){
           ${companyLogo(companyId,64)}
           <div>
             <h1 style="font-size:22px">${esc(co.name)}</h1>
-            <div style="color:var(--text-soft);font-size:13.5px;margin-top:3px">${esc(co.industry)} · ${esc(co.hq)}</div>
+            <div style="color:var(--text-soft);font-size:13.5px;margin-top:3px">${esc([co.industry,co.hq].filter(Boolean).join(' · '))}</div>
           </div>
         </div>
       </div>
       <div class="two-col">
         <div class="panel"><div class="panel-head"><h2>About</h2></div><div class="panel-body">
-          <p>${esc(co.about)}</p>
-          <div class="kv"><div class="item"><div class="k">Founded</div><div class="v">${co.founded}</div></div><div class="item"><div class="k">Company size</div><div class="v" style="font-size:13px">${esc(co.size)}</div></div></div>
+          <p>${esc(co.about||'No description added yet.')}</p>
+          <div class="kv"><div class="item"><div class="k">Founded</div><div class="v">${esc(co.founded||'—')}</div></div><div class="item"><div class="k">Company size</div><div class="v" style="font-size:13px">${esc(co.size||'—')}</div></div></div>
         </div></div>
         <div class="panel"><div class="panel-head"><h2>Open roles (${jobs.length})</h2></div><div class="panel-body" style="display:flex;flex-direction:column;gap:10px">
-          ${jobs.map(j=>`<a href="#/job/${j.id}" style="display:flex;justify-content:space-between;font-size:13px;padding:9px 10px;border:1px solid var(--line);border-radius:8px"><b>${esc(j.title)}</b><span style="color:var(--text-soft)">${esc(j.location)} · ${esc(j.pay)}</span></a>`).join('')}
+          ${jobs.map(j=>`<a href="#/job/${j.id}" style="display:flex;justify-content:space-between;font-size:13px;padding:9px 10px;border:1px solid var(--line);border-radius:8px"><b>${esc(j.title)}</b><span style="color:var(--text-soft)">${esc([j.location,j.pay].filter(Boolean).join(' · '))}</span></a>`).join('')}
         </div></div>
       </div>
     </div>
@@ -4656,7 +4658,7 @@ function applicationTimelineCard(a){
     <div class="panel-body">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap">
         <div class="clickable" onclick="navigate('/job/${j.id}')"><b style="font-size:14px">${esc(j.title)}</b><div style="font-size:12px;color:var(--text-soft)">${esc(co.name)} · Applied ${esc(a.appliedAt)}</div></div>
-        <div style="display:flex;align-items:center;gap:8px"><span class="score ${scoreClass(a.matchScore)}">${a.matchScore}% match</span>${stageBadge(a.stage,'candidate')}</div>
+        <div style="display:flex;align-items:center;gap:8px"><span class="score ${scoreClass(a.matchScore)}">${tlPct(a.matchScore)} match</span>${stageBadge(a.stage,'candidate')}</div>
       </div>
       ${rejected ? `<div class="req-note" style="margin-top:10px;background:var(--bad-100);color:var(--bad-600)">This application did not move forward. Check Recommended Jobs or the AI Career Hub for similar, better-fit roles.</div>` : `
       ${typeof window.tlStageTrack==='function'
@@ -4943,7 +4945,7 @@ function pageCareerHub(cand){
       <div class="panel-head"><h2>AI Salary-Fit Analysis</h2></div>
       <div class="panel-body pad0"><div class="tbl-wrap"><table class="data">
         <thead><tr><th>Role</th><th>Pay range</th><th>Fit</th></tr></thead>
-        <tbody>${salaryJobs.map(s=>`<tr class="clickable" onclick="navigate('/job/${s.job.id}')"><td><b>${esc(s.job.title)}</b></td><td class="mono">${esc(s.job.pay)}</td><td><span class="verdict-line verdict-${s.fit.tone}" style="font-size:11.5px">${esc(s.fit.label)}</span></td></tr>`).join('')}</tbody>
+        <tbody>${salaryJobs.map(s=>`<tr class="clickable" onclick="navigate('/job/${s.job.id}')"><td><b>${esc(s.job.title)}</b></td><td class="mono">${esc(s.job.pay||'Not disclosed')}</td><td><span class="verdict-line verdict-${s.fit.tone}" style="font-size:11.5px">${esc(s.fit.label)}</span></td></tr>`).join('')}</tbody>
       </table></div></div>
     </div>
   </div>`;
@@ -5154,9 +5156,9 @@ function compareRecommend(cands){
   const sorted = [...cands].sort((a,b)=>b.matchScore-a.matchScore);
   const top = sorted[0], second = sorted[1];
   if(second && (top.matchScore - second.matchScore) <= 5){
-    return `${top.name} and ${second.name} are close on fit (${top.matchScore}% vs ${second.matchScore}%). ${top.name} edges ahead on overall match, but ${second.name}'s notice period (${second.noticePeriod}) may mean faster availability — worth interviewing both.`;
+    return `${top.name} and ${second.name} are close on fit (${tlPct(top.matchScore)} vs ${tlPct(second.matchScore)}). ${top.name} edges ahead on overall match, but ${second.name}'s notice period (${second.noticePeriod}) may mean faster availability — worth interviewing both.`;
   }
-  return `${top.name} is the strongest match at ${top.matchScore}%, ahead of the field by a clear margin. Recommend prioritizing ${top.name} for the next round.`;
+  return `${top.name} is the strongest match at ${tlPct(top.matchScore)}, ahead of the field by a clear margin. Recommend prioritizing ${top.name} for the next round.`;
 }
 /* AI Follow-ups */
 function sendAIFollowUp(candId){
@@ -5409,7 +5411,7 @@ function findCandidatesSection(co){
     ${section('employment','Employment Details',employment)}
     ${section('education','Education Details',education)}
     ${section('additional','Additional Parameters',additional)}
-    <div class="panel"><div class="panel-head"><div><h2>Search Results</h2><div class="desc">${results.length} candidate${results.length===1?'':'s'} found</div></div></div><div class="panel-body pad0"><div class="tbl-wrap"><table class="data"><thead><tr><th>Candidate</th><th>Skills</th><th>Experience</th><th>Location</th><th>Notice</th><th>AI Match</th><th>Action</th></tr></thead><tbody>${results.map(c=>{const a=allApplicationsForCompany(co.id).find(x=>x.candidateId===c.id); return `<tr><td>${personCell(c)}</td><td style="max-width:220px">${(c.skills||[]).slice(0,4).map(x=>`<span class="skill-tag">${esc(x)}</span>`).join('')}</td><td>${esc(c.exp||'—')}</td><td>${esc(c.location||'—')}</td><td>${esc(c.noticePeriod||'—')}</td><td>${a?`<span class="score ${scoreClass(a.matchScore)}">${a.matchScore}%</span>`:'—'}</td><td><button class="btn btn-ghost btn-sm" onclick="navigate('/recruiter/candidate-profile?id=${c.id}')">View Profile</button></td></tr>`}).join('')||`<tr><td colspan="7"><div class="empty-note">No candidates match the selected filters.</div></td></tr>`}</tbody></table></div></div></div>`;
+    <div class="panel"><div class="panel-head"><div><h2>Search Results</h2><div class="desc">${results.length} candidate${results.length===1?'':'s'} found</div></div></div><div class="panel-body pad0"><div class="tbl-wrap"><table class="data"><thead><tr><th>Candidate</th><th>Skills</th><th>Experience</th><th>Location</th><th>Notice</th><th>AI Match</th><th>Action</th></tr></thead><tbody>${results.map(c=>{const a=allApplicationsForCompany(co.id).find(x=>x.candidateId===c.id); return `<tr><td>${personCell(c)}</td><td style="max-width:220px">${(c.skills||[]).slice(0,4).map(x=>`<span class="skill-tag">${esc(x)}</span>`).join('')}</td><td>${esc(c.exp||'—')}</td><td>${esc(c.location||'—')}</td><td>${esc(c.noticePeriod||'—')}</td><td>${a?`<span class="score ${scoreClass(a.matchScore)}">${tlPct(a.matchScore)}</span>`:'—'}</td><td><button class="btn btn-ghost btn-sm" onclick="navigate('/recruiter/candidate-profile?id=${c.id}')">View Profile</button></td></tr>`}).join('')||`<tr><td colspan="7"><div class="empty-note">No candidates match the selected filters.</div></td></tr>`}</tbody></table></div></div></div>`;
 }
 
 function pageRecruiterDash(section, params){
@@ -5484,7 +5486,7 @@ function pageRecruiterDash(section, params){
     ${JS ? JS.cards(myJobs, 'recruiter') : `<div class="stat-row">
       ${statTile('Open roles', myJobs.filter(j=>j.status!=='closed').length)}
       ${statTile('Total applicants', apps.length)}
-      ${statTile('Avg. AI match', Math.round(apps.reduce((s,a)=>s+a.matchScore,0)/(apps.length||1))+'%')}
+      ${statTile('Avg. AI match', tlAvgPct(apps))}
       ${statTile('Featured listings', myJobs.filter(j=>j.featured).length)}
     </div>`}
     ${editing ? `
@@ -5578,7 +5580,7 @@ function pageRecruiterDash(section, params){
     <div class="panel-body pad0"><div class="tbl-wrap tl-apps-wrap"><table class="data">
       <thead><tr><th>Candidate<span class="th-sub">Location · Experience · Ref ID</span></th><th>Applied for<span class="th-sub">Job · Client</span></th>${typeof window.tlAppSortHead==='function'?tlAppSortHead():'<th>Applied on<span class="th-sub">Date · Source</span></th>'}<th>AI Match<span class="th-sub">Match · Interview score</span></th><th>Stage</th><th>Actions</th></tr></thead>
       <tbody>${(typeof window.tlAppSortRows==='function'?tlAppSortRows(apps):typeof window.sortAppsNewestFirst==='function'?sortAppsNewestFirst(apps):apps).map(a=>{ const c=DATA.candidateById(a.candidateId), j=DATA.jobById(a.jobId);
-        return `<tr data-app-id="${esc(a.id)}"><td class="clickable" onclick="navigate('/recruiter/candidate-profile?id=${c.id}')">${personCell(c)}</td><td>${esc(j.title)}${(typeof window.tlCoTag==='function')?tlCoTag(j):''}</td><td style="font-size:12px;white-space:nowrap">${typeof window.appliedOnHtml==='function'?appliedOnHtml(a,c):esc(a.appliedAt||'—')}</td><td><span class="score ${scoreClass(a.matchScore)}">${a.matchScore}%</span>${typeof window.tlInterviewTag==='function'?tlInterviewTag(a,typeof c!=='undefined'?c:null):''}</td><td>${stageBadge(a.stage)}${typeof window.tlAtsPushBadge==='function'?tlAtsPushBadge(a):''}</td>
+        return `<tr data-app-id="${esc(a.id)}"><td class="clickable" onclick="navigate('/recruiter/candidate-profile?id=${c.id}')">${personCell(c)}</td><td>${esc(j.title)}${(typeof window.tlCoTag==='function')?tlCoTag(j):''}</td><td style="font-size:12px;white-space:nowrap">${typeof window.appliedOnHtml==='function'?appliedOnHtml(a,c):esc(a.appliedAt||'—')}</td><td><span class="score ${scoreClass(a.matchScore)}">${tlPct(a.matchScore)}</span>${typeof window.tlInterviewTag==='function'?tlInterviewTag(a,typeof c!=='undefined'?c:null):''}</td><td>${stageBadge(a.stage)}${typeof window.tlAtsPushBadge==='function'?tlAtsPushBadge(a):''}</td>
         <td class="row-actions">${(typeof window.tlNeedsScreening==='function'?tlNeedsScreening(a):(a.stage==='applied'||a.stage==='ai_screening')) ? `<button class="btn btn-ai btn-sm" onclick="runAIScreeningForApp('${a.id}')">Run AI Screening</button>` : (typeof window.tlScreenedTag==='function'?tlScreenedTag(a):'')}${(()=>{
             /* THE HANDOVER. A recruiter at Recruiter Review is not
                "advancing" anything - they are giving the file to the BDE,
@@ -5620,7 +5622,7 @@ function pageRecruiterDash(section, params){
           <td style="max-width:190px">${(typeof window.tlAppliedFor==='function')?tlAppliedFor(a,c):''}</td>
           <td style="max-width:280px">${sk.slice(0,5).map(s=>`<span class="skill-tag tp-sk" title="Search this skill" onclick="tpPickSkill('${esc(String(s).replace(/'/g,"&#39;"))}')">${esc(s)}</span>`).join('')}${sk.length>5?`<span class="skill-tag" style="opacity:.7">+${sk.length-5}</span>`:''}</td>
           <td>${esc(c.exp||'—')}</td>
-          <td>${a.matchScore!=null?`<span class="score ${scoreClass(a.matchScore)}">${a.matchScore}%</span>`:'—'}${typeof window.tlInterviewTag==='function'?tlInterviewTag(a,typeof c!=='undefined'?c:null):''}</td>
+          <td>${a.matchScore!=null?`<span class="score ${scoreClass(a.matchScore)}">${tlPct(a.matchScore)}</span>`:'—'}${typeof window.tlInterviewTag==='function'?tlInterviewTag(a,typeof c!=='undefined'?c:null):''}</td>
           <td>${stageBadge(a.stage||c.stage)}</td>
           <td style="font-size:12px;color:var(--text-soft)">${esc(c.email)}</td>
           <td><button class="btn btn-ghost btn-sm" onclick="navigate('/recruiter/candidate-profile?id=${c.id}')">View Profile</button></td></tr>`; }).join('')}
@@ -5657,7 +5659,7 @@ function pageRecruiterDash(section, params){
           <h2 style="margin-bottom:2px">${esc(c.name)}</h2>
           <button class="btn btn-ghost btn-sm" style="margin:4px 0" onclick="tlChat('${c.id}')">💬 WhatsApp chat</button>
           ${c.title?`<div style="color:var(--text-soft);font-size:13px">${esc(c.title)} at ${esc(c.currentCompany||'—')}</div>`:''}
-          <div style="font-size:12.5px;color:var(--text-soft);margin-top:4px">${esc(c.location)} · ${esc(c.exp)} experience${c.noticePeriod?` · Notice: ${esc(c.noticePeriod)}`:''}${c.expectedCtc?` · Expected: ₹${esc(String(c.expectedCtc))} LPA`:''}</div>
+          <div style="font-size:12.5px;color:var(--text-soft);margin-top:4px">${esc([c.location, c.exp?c.exp+' experience':''].filter(Boolean).join(' · '))}${c.noticePeriod?` · Notice: ${esc(c.noticePeriod)}`:''}${c.expectedCtc?` · Expected: ₹${esc(String(c.expectedCtc))} LPA`:''}</div>
           <div style="font-size:12.5px;margin-top:4px">✉️ ${esc(c.email)} · 📞 ${esc(c.phone||'—')}</div>
           <!-- 0075. Where this person came from, and when they entered the
                pool. Shown here because it is the first question asked of
@@ -5712,7 +5714,7 @@ function pageRecruiterDash(section, params){
       <div class="panel"><div class="panel-head"><h2>Applications at ${esc(co.name)}</h2></div><div class="panel-body pad0"><div class="tbl-wrap"><table class="data">
         <thead><tr><th>Applied for</th><th>AI Match</th><th>Stage</th><th>Applied</th><th>Action</th></tr></thead>
         <tbody>${candApps.length ? candApps.map(a=>{ const j=DATA.jobById(a.jobId);
-          return `<tr><td>${esc(j.title)}</td><td><span class="score ${scoreClass(a.matchScore)}">${a.matchScore}%</span>${typeof window.tlInterviewTag==='function'?tlInterviewTag(a,typeof c!=='undefined'?c:null):''}</td><td>${stageBadge(a.stage)}${typeof window.tlAtsPushBadge==='function'?tlAtsPushBadge(a):''}</td><td style="font-size:12px;color:var(--text-soft);white-space:nowrap">${typeof window.appliedOnHtml==='function'?appliedOnHtml(a,c):esc(a.appliedAt)}</td>
+          return `<tr><td>${esc(j.title)}</td><td><span class="score ${scoreClass(a.matchScore)}">${tlPct(a.matchScore)}</span>${typeof window.tlInterviewTag==='function'?tlInterviewTag(a,typeof c!=='undefined'?c:null):''}</td><td>${stageBadge(a.stage)}${typeof window.tlAtsPushBadge==='function'?tlAtsPushBadge(a):''}</td><td style="font-size:12px;color:var(--text-soft);white-space:nowrap">${typeof window.appliedOnHtml==='function'?appliedOnHtml(a,c):esc(a.appliedAt)}</td>
           <td class="row-actions">${(typeof window.tlNeedsScreening==='function'?tlNeedsScreening(a):(a.stage==='applied'||a.stage==='ai_screening')) ? `<button class="btn btn-ai btn-sm" onclick="runAIScreeningForApp('${a.id}')">Run AI Screening</button>` : (typeof window.tlScreenedTag==='function'?tlScreenedTag(a):'')+`${(()=>{ const h=(typeof handoverLabel==='function')?handoverLabel(a.stage):null; const out=[];
               if(h) out.push(`<button class="btn btn-primary btn-sm" onclick="moveApplicationStage('${a.id}','${h.to}')">${esc(h.text)}</button>`);
               if(a.stage==='client_interview'){
@@ -5732,7 +5734,7 @@ function pageRecruiterDash(section, params){
       const nxt = nextKanbanStage(st.id);
       return `<div class="kcol"><h4>${st.label}<span>${cards.length}</span></h4>
         ${cards.map(a=>{ const c=DATA.candidateById(a.candidateId), j=DATA.jobById(a.jobId);
-          return `<div class="kcard"><b class="clickable" onclick="navigate('/recruiter/candidate-profile?id=${c.id}')">${esc(c.name)}</b><span>${esc(j.title)} · ${a.matchScore}% match</span>
+          return `<div class="kcard"><b class="clickable" onclick="navigate('/recruiter/candidate-profile?id=${c.id}')">${esc(c.name)}</b><span>${esc(j.title)} · ${tlPct(a.matchScore)} match</span>
           <div class="kfoot">
             ${(()=>{ const h=handoverLabel(st.id); return h?`<button class="btn btn-sm btn-primary" onclick="moveApplicationStage('${a.id}','${h.to}')">${esc(h.text)}</button>`:'<span></span>'; })()}
             ${['shortlisted','interview_scheduled','selected','offer_extended','rejected'].includes(a.stage)?`<button class="btn btn-sm btn-ghost" onclick="sendStatusEmail('${a.id}')">Notify Candidate</button><button class="btn btn-sm btn-ghost" ${c.phone?`onclick="openStatusWhatsApp('${a.id}')"`:'disabled title="No mobile number is available for this candidate"'}>WhatsApp</button>`:''}
@@ -5752,7 +5754,7 @@ function pageRecruiterDash(section, params){
         const overlap = j.skills.filter(s=>c.skills.includes(s));
         const missing = j.skills.filter(s=>!c.skills.includes(s));
         return `<div class="ai-card">
-          <h3>${personCell(c)}<span class="tagai badge badge-ai" style="margin-left:auto">${a.matchScore}% AI match</span></h3>
+          <h3>${personCell(c)}<span class="tagai badge badge-ai" style="margin-left:auto">${tlPct(a.matchScore)} AI match</span></h3>
           <div class="kv">
             <div class="item"><div class="k">Applied for</div><div class="v" style="font-size:13px">${esc(j.title)}</div></div>
             <div class="item"><div class="k">Experience fit</div><div class="v" style="font-size:13px">${esc(c.exp)} vs required ${esc(j.exp)}</div></div>
@@ -5824,7 +5826,7 @@ function pageRecruiterDash(section, params){
     <div class="panel"><div class="panel-head"><div><h2>Candidate ranking — ${esc(co.name)}</h2><div class="desc">Composite score = skills ${DATA.aiSettings.weightSkills}% · experience ${DATA.aiSettings.weightExperience}% · education ${DATA.aiSettings.weightEducation}% · location ${DATA.aiSettings.weightLocation}%</div></div></div>
     <div class="panel-body pad0"><div class="tbl-wrap"><table class="data">
       <thead><tr><th>#</th><th>Candidate</th><th>Applied for</th><th>Composite Score</th><th>Stage</th></tr></thead>
-      <tbody>${ranked.map((r,i)=>`<tr><td class="mono">${i+1}</td><td>${personCell(r.c)}</td><td>${esc(DATA.jobById(r.a.jobId).title)}</td><td><span class="bar-track"><span class="bar-fill" style="width:${r.a.matchScore}%;background:${scoreColor(r.a.matchScore)}"></span></span><span class="score ${scoreClass(r.a.matchScore)}">${r.a.matchScore}%</span></td><td>${stageBadge(r.a.stage)}</td></tr>`).join('')}</tbody>
+      <tbody>${ranked.map((r,i)=>`<tr><td class="mono">${i+1}</td><td>${personCell(r.c)}</td><td>${esc(DATA.jobById(r.a.jobId).title)}</td><td><span class="bar-track"><span class="bar-fill" style="width:${r.a.matchScore}%;background:${scoreColor(r.a.matchScore)}"></span></span><span class="score ${scoreClass(r.a.matchScore)}">${tlPct(r.a.matchScore)}</span></td><td>${stageBadge(r.a.stage)}</td></tr>`).join('')}</tbody>
     </table></div></div></div>`;
   }
 
@@ -5834,14 +5836,14 @@ function pageRecruiterDash(section, params){
     <div class="panel" style="margin-bottom:16px"><div class="panel-body req-note" style="background:var(--ai-100);color:var(--ai-600)">⚖️ Pick 2–4 candidates to have TeamLink AI compare them side by side and recommend who to prioritize.</div></div>
     <div class="panel" style="margin-bottom:16px"><div class="panel-head"><h2>Select candidates to compare</h2></div><div class="panel-body pad0"><div class="tbl-wrap"><table class="data">
       <thead><tr><th></th><th>Candidate</th><th>AI Match</th><th>Stage</th></tr></thead>
-      <tbody>${myCandidates.map(c=>`<tr class="clickable" onclick="toggleCompareSelect('${c.id}')"><td><input type="checkbox" onclick="event.stopPropagation(); toggleCompareSelect('${c.id}')" ${STATE.compareSelection.has(c.id)?'checked':''}></td><td>${personCell(c)}</td><td><span class="score ${scoreClass(c.matchScore)}">${c.matchScore}%</span></td><td>${stageBadge(c.stage)}</td></tr>`).join('')}</tbody>
+      <tbody>${myCandidates.map(c=>`<tr class="clickable" onclick="toggleCompareSelect('${c.id}')"><td><input type="checkbox" onclick="event.stopPropagation(); toggleCompareSelect('${c.id}')" ${STATE.compareSelection.has(c.id)?'checked':''}></td><td>${personCell(c)}</td><td><span class="score ${scoreClass(c.matchScore)}">${tlPct(c.matchScore)}</span></td><td>${stageBadge(c.stage)}</td></tr>`).join('')}</tbody>
     </table></div></div></div>
     ${selected.length>=2 ? `
     <div class="panel"><div class="panel-head"><h2>AI comparison</h2></div><div class="panel-body">
       <div class="tbl-wrap"><table class="data">
         <thead><tr><th>Candidate</th>${selected.map(c=>`<th>${esc(c.name)}</th>`).join('')}</tr></thead>
         <tbody>
-          <tr><td>AI Match</td>${selected.map(c=>`<td><span class="score ${scoreClass(c.matchScore)}">${c.matchScore}%</span></td>`).join('')}</tr>
+          <tr><td>AI Match</td>${selected.map(c=>`<td><span class="score ${scoreClass(c.matchScore)}">${tlPct(c.matchScore)}</span></td>`).join('')}</tr>
           <tr><td>Experience</td>${selected.map(c=>`<td>${esc(c.exp)}</td>`).join('')}</tr>
           <tr><td>Salary expectation</td>${selected.map(c=>`<td>${esc(c.ctc)}</td>`).join('')}</tr>
           <tr><td>Notice period</td>${selected.map(c=>`<td>${esc(c.noticePeriod)}</td>`).join('')}</tr>
@@ -5901,7 +5903,7 @@ function pageRecruiterDash(section, params){
     content = `
     <div class="stat-row">
       ${statTile('Total candidates', myCandidates.length)}
-      ${statTile('Avg AI match', Math.round(apps.reduce((s,a)=>s+a.matchScore,0)/(apps.length||1))+'%')}
+      ${statTile('Avg AI match', tlAvgPct(apps))}
       ${statTile('AI screening pass rate', Math.round(100*myCandidates.filter(c=>!['applied','ai_screening','rejected'].includes(c.stage)).length/(myCandidates.length||1))+'%')}
       ${statTile('Selected / Offer', myCandidates.filter(c=>['selected','offer_extended'].includes(c.stage)).length)}
     </div>
@@ -6095,7 +6097,7 @@ function pageClientDash(section){
     <div class="panel-body pad0"><div class="tbl-wrap"><table class="data">
       <thead><tr><th>Candidate</th><th>Applied for</th><th>Skills</th><th>AI Match</th><th>Stage</th></tr></thead>
       <tbody>${myCandidates.map(c=>{ const a=apps.find(x=>x.candidateId===c.id);
-        return `<tr><td>${personCell(c)}</td><td>${esc(DATA.jobById(c.appliedJobId)?.title || DATA.jobById(a?.jobId)?.title || '—')}</td><td style="max-width:220px">${c.skills.slice(0,3).map(s=>`<span class="skill-tag">${esc(s)}</span>`).join('')}</td><td><span class="score ${scoreClass(a.matchScore)}">${a.matchScore}%</span></td><td>${stageBadge(c.stage)}</td></tr>`; }).join('')}
+        return `<tr><td>${personCell(c)}</td><td>${esc(DATA.jobById(c.appliedJobId)?.title || DATA.jobById(a?.jobId)?.title || '—')}</td><td style="max-width:220px">${c.skills.slice(0,3).map(s=>`<span class="skill-tag">${esc(s)}</span>`).join('')}</td><td><span class="score ${scoreClass(a.matchScore)}">${tlPct(a.matchScore)}</span></td><td>${stageBadge(c.stage)}</td></tr>`; }).join('')}
       </tbody></table></div></div></div>
     ${typeof window.tlStageTrack==='function' && myCandidates.length ? `
     <div class="panel" style="margin-top:16px"><div class="panel-head"><div><h2>Pipeline</h2><div class="desc">The stages shared with you. Internal recruiting steps are not shown.</div></div></div>
@@ -6116,7 +6118,7 @@ function pageClientDash(section){
         return `<div class="ai-card">
           <h3>${personCell(c)}<span class="tagai badge badge-brand" style="margin-left:auto">${esc(j.title)}</span></h3>
           <div class="kv">
-            <div class="item"><div class="k">AI Match</div><div class="v">${a.matchScore}%</div></div>
+            <div class="item"><div class="k">AI Match</div><div class="v">${tlPct(a.matchScore)}</div></div>
             <div class="item"><div class="k">Current stage</div><div class="v" style="font-size:13px">${DATA.stageMeta(c.stage).label}</div></div>
           </div>
           <div style="margin-top:10px">${c.skills.map(s=>`<span class="skill-tag">${esc(s)}</span>`).join('')}</div>
@@ -6130,14 +6132,14 @@ function pageClientDash(section){
     <div class="panel" style="margin-top:18px"><div class="panel-head"><div><h2>⚖️ AI Candidate Comparison</h2><div class="desc">Tick 2–4 candidates to compare side by side</div></div></div>
     <div class="panel-body pad0"><div class="tbl-wrap"><table class="data">
       <thead><tr><th></th><th>Candidate</th><th>AI Match</th><th>Stage</th></tr></thead>
-      <tbody>${shortlist.map(c=>`<tr class="clickable" onclick="toggleCompareSelect('${c.id}')"><td><input type="checkbox" onclick="event.stopPropagation(); toggleCompareSelect('${c.id}')" ${STATE.compareSelection.has(c.id)?'checked':''}></td><td>${personCell(c)}</td><td><span class="score ${scoreClass(c.matchScore)}">${c.matchScore}%</span></td><td>${stageBadge(c.stage)}</td></tr>`).join('')}</tbody>
+      <tbody>${shortlist.map(c=>`<tr class="clickable" onclick="toggleCompareSelect('${c.id}')"><td><input type="checkbox" onclick="event.stopPropagation(); toggleCompareSelect('${c.id}')" ${STATE.compareSelection.has(c.id)?'checked':''}></td><td>${personCell(c)}</td><td><span class="score ${scoreClass(c.matchScore)}">${tlPct(c.matchScore)}</span></td><td>${stageBadge(c.stage)}</td></tr>`).join('')}</tbody>
     </table></div></div></div>
     ${(()=>{ const sel = shortlist.filter(c=>STATE.compareSelection.has(c.id)); if(sel.length<2) return '';
       return `<div class="panel"><div class="panel-head"><h2>Comparison</h2></div><div class="panel-body">
         <div class="tbl-wrap"><table class="data">
           <thead><tr><th>Candidate</th>${sel.map(c=>`<th>${esc(c.name)}</th>`).join('')}</tr></thead>
           <tbody>
-            <tr><td>AI Match</td>${sel.map(c=>`<td><span class="score ${scoreClass(c.matchScore)}">${c.matchScore}%</span></td>`).join('')}</tr>
+            <tr><td>AI Match</td>${sel.map(c=>`<td><span class="score ${scoreClass(c.matchScore)}">${tlPct(c.matchScore)}</span></td>`).join('')}</tr>
             <tr><td>Experience</td>${sel.map(c=>`<td>${esc(c.exp)}</td>`).join('')}</tr>
             <tr><td>Notice period</td>${sel.map(c=>`<td>${esc(c.noticePeriod)}</td>`).join('')}</tr>
             <tr><td>Key skills</td>${sel.map(c=>`<td style="max-width:200px">${c.skills.slice(0,4).map(s=>`<span class="skill-tag">${esc(s)}</span>`).join('')}</td>`).join('')}</tr>
@@ -6230,6 +6232,7 @@ function tlDayJoinsBlock(){
 }
 
 function pageAdminDash(section){
+  if(!section || section==='home' || section==='dashboard') section='users';
   // Built only for the Applications section: it walks every candidate and application, which froze the other admin pages.
   const allApps = section==='applications' ? DATA.companies.flatMap(co=>allApplicationsForCompany(co.id)) : [];
   let content='';
@@ -6265,7 +6268,7 @@ function pageAdminDash(section){
         const extra = DATA.applications.find(a=>a.candidateId===c.id);
         const j = DATA.jobById(c.appliedJobId) || DATA.jobById(extra?.jobId);
         const co2 = j ? DATA.companyById(j.companyId) : null;
-        return `<tr><td>${personCell(c)}</td><td>${j?esc(j.title):'<span class="badge badge-neutral">Not applied yet</span>'}</td><td>${co2?esc(co2.name):'—'}</td><td>${j?`<span class="score ${scoreClass(c.matchScore)}">${c.matchScore}%</span>`:'—'}</td><td>${stageBadge(c.stage)}</td></tr>`; }).join('')}
+        return `<tr><td>${personCell(c)}</td><td>${j?esc(j.title):'<span class="badge badge-neutral">Not applied yet</span>'}</td><td>${co2?esc(co2.name):'—'}</td><td>${j?`<span class="score ${scoreClass(c.matchScore)}">${tlPct(c.matchScore)}</span>`:'—'}</td><td>${stageBadge(c.stage)}</td></tr>`; }).join('')}
       </tbody></table></div></div></div>`;
   }
 
@@ -6301,7 +6304,7 @@ function pageAdminDash(section){
     <div class="panel"><div class="panel-head"><h2>All applications platform-wide</h2></div><div class="panel-body pad0"><div class="tbl-wrap"><table class="data">
       <thead><tr><th>Candidate</th><th>Role</th><th>Company</th><th>AI Match</th><th>Stage</th></tr></thead>
       <tbody>${allApps.map(a=>{ const c=DATA.candidateById(a.candidateId), j=DATA.jobById(a.jobId);
-        return `<tr><td>${personCell(c)}</td><td>${esc(j.title)}</td><td>${esc(DATA.companyById(j.companyId).name)}</td><td><span class="score ${scoreClass(a.matchScore)}">${a.matchScore}%</span>${typeof window.tlInterviewTag==='function'?tlInterviewTag(a,typeof c!=='undefined'?c:null):''}</td><td>${stageBadge(a.stage)}${typeof window.tlAtsPushBadge==='function'?tlAtsPushBadge(a):''}</td></tr>`; }).join('')}
+        return `<tr><td>${personCell(c)}</td><td>${esc(j.title)}</td><td>${esc(DATA.companyById(j.companyId).name)}</td><td><span class="score ${scoreClass(a.matchScore)}">${tlPct(a.matchScore)}</span>${typeof window.tlInterviewTag==='function'?tlInterviewTag(a,typeof c!=='undefined'?c:null):''}</td><td>${stageBadge(a.stage)}${typeof window.tlAtsPushBadge==='function'?tlAtsPushBadge(a):''}</td></tr>`; }).join('')}
       </tbody></table></div></div></div>`;
   }
 
@@ -6354,7 +6357,7 @@ function pageAdminDash(section){
     const maxSkill = Math.max(...skills.map(s=>s[1]));
     content = `
     <div class="stat-row">
-      ${statTile('Avg AI match score', (()=>{ const applied=DATA.candidates.filter(c=>c.appliedJobId); return applied.length?Math.round(applied.reduce((s,c)=>s+c.matchScore,0)/applied.length)+'%':'—'; })())}
+      ${statTile('Avg AI match score', (()=>{ const applied=DATA.candidates.filter(c=>c.appliedJobId); return tlAvgPct(applied); })())}
       ${statTile('Selected candidates', DATA.candidates.filter(c=>c.stage==='selected').length)}
       ${statTile('Offers extended', DATA.candidates.filter(c=>c.stage==='offer_extended').length)}
       ${statTile('Rejection rate', Math.round(100*DATA.candidates.filter(c=>c.stage==='rejected').length/DATA.candidates.length)+'%')}
@@ -6457,7 +6460,7 @@ function pageAIPipeline(){
         <div class="item"><div class="k">Education fit</div><div class="v">${b.eduScore}%</div></div>
         <div class="item"><div class="k">Location fit</div><div class="v">${b.locScore}%</div></div>
       </div>
-      <div style="margin-top:14px;display:flex;align-items:center;gap:10px"><span style="font-size:12.5px;color:var(--text-soft)">Composite match score</span><span class="score hi" style="font-size:18px">${cand.matchScore}%</span></div>
+      <div style="margin-top:14px;display:flex;align-items:center;gap:10px"><span style="font-size:12.5px;color:var(--text-soft)">Composite match score</span><span class="score hi" style="font-size:18px">${tlPct(cand.matchScore)}</span></div>
     </div>`;
   } else if(step===2){
     const pass = cand.matchScore >= DATA.aiSettings.autoShortlistThreshold - 15;
@@ -6497,7 +6500,7 @@ function pageAIPipeline(){
       <div style="display:flex;gap:20px;align-items:center;flex-wrap:wrap">
         <div class="progress-ring"><svg width="120" height="120"><circle cx="60" cy="60" r="50" stroke="var(--paper-100)" stroke-width="10" fill="none"/><circle cx="60" cy="60" r="50" stroke="var(--ok-600)" stroke-width="10" fill="none" stroke-dasharray="${2*Math.PI*50}" stroke-dashoffset="${2*Math.PI*50*(1-t.overall/100)}" stroke-linecap="round"/></svg><div class="pct"><b>${t.overall}</b><span>Final Score</span></div></div>
         <div style="flex:1;min-width:220px">
-          <div class="kv"><div class="item"><div class="k">Resume match</div><div class="v">${cand.matchScore}%</div></div><div class="item"><div class="k">Composite score</div><div class="v">${b.composite}%</div></div><div class="item"><div class="k">Interview score</div><div class="v">${t.overall}/100</div></div><div class="item"><div class="k">Status</div><div class="v" style="font-size:12.5px">${b.composite>=80?'Shortlist':'Manual review'}</div></div></div>
+          <div class="kv"><div class="item"><div class="k">Resume match</div><div class="v">${tlPct(cand.matchScore)}</div></div><div class="item"><div class="k">Composite score</div><div class="v">${b.composite}%</div></div><div class="item"><div class="k">Interview score</div><div class="v">${t.overall}/100</div></div><div class="item"><div class="k">Status</div><div class="v" style="font-size:12.5px">${b.composite>=80?'Shortlist':'Manual review'}</div></div></div>
         </div>
       </div>
       <div style="margin-top:14px;display:flex;gap:8px"><button class="btn btn-ghost btn-sm" onclick="toast('Report exported (simulated) — see Recruiter → Reports for the live version','📄')">Export report</button></div>
@@ -6616,7 +6619,7 @@ function initWaChat(candId){
     pushAi(chat, `Hi ${first}! 👋 This is the TeamLink AI Assistant for your ${job.title} application at ${co.name}. I just need a few quick details before I can match you to the role.`);
     pushAi(chat, QUALIFY_STEPS[0].ask(cand, job));
   } else if(cand.stage==='shortlisted'){
-    pushAi(chat, `Hi ${first}! 🎉 Great news — you've been shortlisted for ${job.title} at ${co.name} after AI screening (${cand.matchScore}% match).`);
+    pushAi(chat, `Hi ${first}! 🎉 Great news — you've been shortlisted for ${job.title} at ${co.name} after AI screening (${tlPct(cand.matchScore)} match).`);
     pushAi(chat, `Would you like me to schedule your AI interview now?`, ['Yes','No','Reschedule']);
     chat.phase = 'await_confirm';
   } else if(cand.stage==='interview_scheduled'){
@@ -6633,7 +6636,7 @@ function initWaChat(candId){
     pushAi(chat, `Hi ${first}, thanks for your patience. ${co.name} has decided to move forward with other candidates for ${job.title} this time. I'll keep your profile active and reach out for future roles that fit.`);
     chat.phase = 'done';
   } else {
-    pushAi(chat, `Hi ${first}! Your application for ${job.title} at ${co.name} is currently in AI Screening (${cand.matchScore}% match so far). I'll update you here as soon as there's news.`);
+    pushAi(chat, `Hi ${first}! Your application for ${job.title} at ${co.name} is currently in AI Screening (${tlPct(cand.matchScore)} match so far). I'll update you here as soon as there's news.`);
     chat.phase = 'done';
   }
 }
@@ -6712,7 +6715,7 @@ function processWaChatTurn(text){
       setTimeout(()=>{
         chat.typing = false;
         const pass = cand.matchScore >= DATA.aiSettings.autoShortlistThreshold - 15;
-        pushAi(chat, `Done! You're a ${cand.matchScore}% match for ${job.title} at ${co.name}.`);
+        pushAi(chat, `Done! You're a ${tlPct(cand.matchScore)} match for ${job.title} at ${co.name}.`);
         if(pass){
           cand.stage = 'shortlisted';
           pushAi(chat, `Nice work — that clears our AI screening bar. You've been shortlisted! Would you like me to schedule your AI interview now?`, ['Yes','No','Reschedule']);
@@ -7275,7 +7278,7 @@ function pageWhatsAppDemo(){
     host.innerHTML=`
       <div class="panel-head" style="padding:16px 18px;border-top:1px solid var(--line)"><div><h2>Search results</h2><div class="desc">${list.length} candidate${list.length===1?'':'s'} match the selected filters</div></div></div>
       <div class="panel-body pad0"><div class="tbl-wrap"><table class="data"><thead><tr><th>Candidate</th><th>Skills</th><th>Experience</th><th>Notice</th><th>AI Match</th><th>Stage</th><th>Action</th></tr></thead><tbody>
-      ${list.map(c=>{const a=apps.find(x=>x.candidateId===c.id);return `<tr><td>${personCell(c)}</td><td style="max-width:240px">${(c.skills||[]).slice(0,4).map(s=>`<span class="skill-tag">${esc(s)}</span>`).join('')}</td><td>${esc(c.exp)}</td><td>${esc(c.noticePeriod||'—')}</td><td>${a?`<span class="score ${scoreClass(a.matchScore)}">${a.matchScore}%</span>`:'—'}</td><td>${stageBadge(a?.stage||c.stage)}</td><td><button class="btn btn-ghost btn-sm" onclick="navigate('/recruiter/candidate-profile?id=${c.id}')">View Profile</button></td></tr>`;}).join('')||`<tr><td colspan="7"><div class="empty-note">No candidates match these filters.</div></td></tr>`}
+      ${list.map(c=>{const a=apps.find(x=>x.candidateId===c.id);return `<tr><td>${personCell(c)}</td><td style="max-width:240px">${(c.skills||[]).slice(0,4).map(s=>`<span class="skill-tag">${esc(s)}</span>`).join('')}</td><td>${esc(c.exp)}</td><td>${esc(c.noticePeriod||'—')}</td><td>${a?`<span class="score ${scoreClass(a.matchScore)}">${tlPct(a.matchScore)}</span>`:'—'}</td><td>${stageBadge(a?.stage||c.stage)}</td><td><button class="btn btn-ghost btn-sm" onclick="navigate('/recruiter/candidate-profile?id=${c.id}')">View Profile</button></td></tr>`;}).join('')||`<tr><td colspan="7"><div class="empty-note">No candidates match these filters.</div></td></tr>`}
       </tbody></table></div></div>`;
   };
 
@@ -7290,7 +7293,7 @@ function pageWhatsAppDemo(){
     const list=searchCandidates(pool);
     return `<div class="panel" id="candidateSearchResults" style="margin-top:12px"><div class="panel-head"><div><h2>Search results</h2><div class="desc">${list.length} candidate${list.length===1?'':'s'} match the selected filters</div></div></div>
       <div class="panel-body pad0"><div class="tbl-wrap"><table class="data"><thead><tr><th>Candidate</th><th>Skills</th><th>Experience</th><th>Notice</th><th>AI Match</th><th>Stage</th><th>Action</th></tr></thead><tbody>
-      ${list.map(c=>{const a=apps.find(x=>x.candidateId===c.id);return `<tr><td>${personCell(c)}</td><td style="max-width:240px">${(c.skills||[]).slice(0,4).map(s=>`<span class="skill-tag">${esc(s)}</span>`).join('')}</td><td>${esc(c.exp)}</td><td>${esc(c.noticePeriod||'—')}</td><td>${a?`<span class="score ${scoreClass(a.matchScore)}">${a.matchScore}%</span>`:'—'}</td><td>${stageBadge(a?.stage||c.stage)}</td><td><button class="btn btn-ghost btn-sm" onclick="navigate('/recruiter/candidate-profile?id=${c.id}')">View Profile</button></td></tr>`;}).join('')||`<tr><td colspan="7"><div class="empty-note">No candidates match these filters.</div></td></tr>`}
+      ${list.map(c=>{const a=apps.find(x=>x.candidateId===c.id);return `<tr><td>${personCell(c)}</td><td style="max-width:240px">${(c.skills||[]).slice(0,4).map(s=>`<span class="skill-tag">${esc(s)}</span>`).join('')}</td><td>${esc(c.exp)}</td><td>${esc(c.noticePeriod||'—')}</td><td>${a?`<span class="score ${scoreClass(a.matchScore)}">${tlPct(a.matchScore)}</span>`:'—'}</td><td>${stageBadge(a?.stage||c.stage)}</td><td><button class="btn btn-ghost btn-sm" onclick="navigate('/recruiter/candidate-profile?id=${c.id}')">View Profile</button></td></tr>`;}).join('')||`<tr><td colspan="7"><div class="empty-note">No candidates match these filters.</div></td></tr>`}
       </tbody></table></div></div></div>`;
   }
   window.runCandidateSearch=function(){
@@ -7981,7 +7984,7 @@ mark.fcr-hl{background:#fff3a3;color:inherit;border-radius:3px;padding:0 1px}
           ${contractual?'<span class="fcr-pill orange">Open to Contractual</span>':''}
           ${c.isPrivate?'<span class="badge badge-warn">Private profile</span>':''}
           ${stageBadge(c.stage)}
-          ${c.matchScore!=null?`<span class="score ${scoreClass(c.matchScore)}" style="cursor:pointer" role="button" tabindex="0" title="Click to see how this score was worked out" onclick="if(window.tlWhyScore){tlWhyScore('${c.id}',${Number(c.matchScore)||0})}" onkeydown="if(event.key==='Enter'&&window.tlWhyScore){tlWhyScore('${c.id}',${Number(c.matchScore)||0})}">${c.matchScore}% match</span>`:''}
+          ${c.matchScore!=null?`<span class="score ${scoreClass(c.matchScore)}" style="cursor:pointer" role="button" tabindex="0" title="Click to see how this score was worked out" onclick="if(window.tlWhyScore){tlWhyScore('${c.id}',${Number(c.matchScore)||0})}" onkeydown="if(event.key==='Enter'&&window.tlWhyScore){tlWhyScore('${c.id}',${Number(c.matchScore)||0})}">${tlPct(c.matchScore)} match</span>`:''}
         </div>
         <div class="fcr2-meta"><span>${esc(c.exp||'—')}</span><span>${esc(c.ctc||'Salary not disclosed')}</span><span>${esc(c.location||'—')}</span></div>
         <div class="fcr2-line"><span class="ic">🏢</span><div>Current: <b>${fcrHl(c.title||c.preferredRole||'—')}</b>${c.currentCompany?` | ${esc(c.currentCompany)}`:''}
