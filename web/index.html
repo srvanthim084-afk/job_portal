@@ -5200,7 +5200,8 @@ function generateJobWithAI(){
   const pay = document.getElementById('njPay').value.trim();
   const reqs = document.getElementById('njReqs').value.trim();
   if(!title || !reqs){ toast('Add a job title and at least one requirement'); return; }
-  STATE.jobDraft = { title, loc, exp, pay, reqs, generated:null };
+  const pick = id => (document.getElementById(id) || {}).value || '';
+  STATE.jobDraft = { title, loc, exp, pay, reqs, gender: pick('njGender'), accommodation: pick('njAccom') === 'yes', status: pick('njStatus') || 'open', generated:null };
   toast('Generating job description with AI…', '🤖');
   render();
   setTimeout(()=>{
@@ -26178,6 +26179,12 @@ table.data td .tl-af b{white-space:normal}
   function dueText(iso){ return Date.parse(iso)>0 ? 'by '+fmtDate(iso) : 'no deadline'; }
   function dueLabel(iso){ var due=Date.parse(iso), now=Date.now(), DAY=86400000, OFF=330*60000; if(!(due>0)) return {t:'Attend any time',cls:'brand'}; if(due<now) return {t:'Overdue',cls:'bad'}; var diff=Math.floor((due+OFF)/DAY)-Math.floor((now+OFF)/DAY); if(diff<=0) return {t:'Due today',cls:'warn'}; if(diff===1) return {t:'Due tomorrow',cls:'warn'}; return {t:'Due in '+diff+' days',cls:'brand'}; }
   function esc2(s){ return (window.esc?esc(s):String(s==null?'':s)); }
+  /* ONE APPLICATION ID (2027-01-01). rec.applicationId is this browser's own key ("APP-2026-000123"); the number the candidate is given,
+     and every message carries, is the server's reference ("TL-APP-2027-00001"). Screens SHOW the reference; links keep the key. */
+  function refText(rec){
+    var a=((typeof DATA!=='undefined'&&DATA.applications)||[]).find(function(x){ return x&&x.reference&&x.candidateId===rec.candidateId&&x.jobId===rec.jobId; });
+    return a?a.reference:rec.applicationId;
+  }
   function cand(id){ return (typeof DATA!=='undefined'&&DATA.candidateById)?DATA.candidateById(id):null; }
   function job(id){ return (typeof DATA!=='undefined'&&DATA.jobById)?DATA.jobById(id):null; }
   function co(j){ return (j&&typeof DATA!=='undefined'&&DATA.companyById)?DATA.companyById(j.companyId):null; }
@@ -26221,6 +26228,7 @@ table.data td .tl-af b{white-space:normal}
     lc.apps[k]=rec; return rec;
   }
   function recById(appId){ var lc=LC(); var out=null; Object.keys(lc.apps).forEach(function(k){ if(lc.apps[k].applicationId===appId) out=lc.apps[k]; }); return out; }
+  window.__lcRefText=refText;
   window.__lcRecFor=function(cid,jid){ return LC().apps[cid+'|'+jid]||null; };
 
   /* -------- post-apply finalizer (called from applyToJob) -------- */
@@ -26265,7 +26273,7 @@ table.data td .tl-af b{white-space:normal}
       +'<div style="font-weight:800;font-size:16px;margin:2px 0">'+esc2(rec.jobTitle)+'</div>'
       +'<div style="color:var(--text-soft);font-size:13px">'+esc2(rec.company)+'</div>'
       +'<div class="kv" style="grid-template-columns:1fr 1fr;max-width:420px;margin:18px auto 0">'
-      +'<div class="item"><div class="k">Application ID</div><div class="v mono">'+esc2(rec.applicationId)+'</div></div>'
+      +'<div class="item"><div class="k">Application ID</div><div class="v mono">'+esc2(refText(rec))+'</div></div>'
       +'<div class="item"><div class="k">Applied</div><div class="v" style="font-size:13px">'+fmtDT(rec.appliedISO)+'</div></div></div>'
       +'<div class="req-note" style="margin-top:16px;background:var(--ai-100);color:var(--ai-600);text-align:left">🎙️ <b>Next step:</b> complete your <b>AI Interview</b> within 2 days (by '+fmtDate(rec.aiInterview.deadline)+'). '+simBadge()+'</div>'
       +'<div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:18px">'
@@ -27392,7 +27400,7 @@ table.data td .tl-af b{white-space:normal}
        those in the ATS. */
     if(rec.aiInterview.status==='completed'){
       content = T
-        ? T.completeHtml({ first:T.firstName(c&&c.name), job:rec.jobTitle, ref:rec.applicationId })
+        ? T.completeHtml({ first:T.firstName(c&&c.name), job:rec.jobTitle, ref:refText(rec) })
         : '<div class="empty-note">Your AI interview is complete. The recruitment team will review it.</div>';
       if(T) setTimeout(function(){ T.uploads.paint(); }, 0);
       return shell('applications','AI Interview',crumb,content);
@@ -27446,7 +27454,7 @@ table.data td .tl-af b{white-space:normal}
       var name=c?c.name:'';
       var integrity=proctorPanel();
       if(AIIV.phase==='camera'){
-        content=T.deviceCheckHtml({ job:rec.jobTitle, company:rec.company, name:name, ref:rec.applicationId,
+        content=T.deviceCheckHtml({ job:rec.jobTitle, company:rec.company, name:name, ref:refText(rec),
           camState:AIIV.camState, camErr:AIIV.camErr, micHeard:!!AIIV.micHeard, net:AIIV.net, sttOk:sttOk(), integrity:integrity });
       } else if(AIIV.phase==='briefing'){
         content=T.briefingHtml({ job:rec.jobTitle, company:rec.company, name:name, live:(AIIV.camState==='on'&&!!AIIV.stream),
@@ -27483,7 +27491,7 @@ table.data td .tl-af b{white-space:normal}
           : '<div class="req-note" role="status" style="background:var(--bg-alt,#f1f4f8);color:var(--text)">🔒 <b>Interview closed.</b> '+esc2(AI_CLOSED_MSG)+'</div>')
         +'<div class="kv" style="grid-template-columns:1fr 1fr;margin-top:12px">'
         +'<div class="item"><div class="k">Job</div><div class="v" style="font-size:13px">'+esc2(rec.jobTitle)+'</div></div>'
-        +'<div class="item"><div class="k">Application ID</div><div class="v mono">'+esc2(rec.applicationId)+'</div></div></div>'
+        +'<div class="item"><div class="k">Application ID</div><div class="v mono">'+esc2(refText(rec))+'</div></div></div>'
         +'<div style="margin-top:16px"><button class="btn btn-ghost" onclick="navigate(\'/candidate-app/'+rec.applicationId+'\')">Back to application</button></div>'
         +'</div></div></div>';
       return shell('applications','AI Interview',crumb,content);
@@ -27493,7 +27501,7 @@ table.data td .tl-af b{white-space:normal}
       +'<div class="kv" style="grid-template-columns:1fr 1fr">'
       +'<div class="item"><div class="k">Job</div><div class="v" style="font-size:13px">'+esc2(rec.jobTitle)+'</div></div>'
       +'<div class="item"><div class="k">Company</div><div class="v" style="font-size:13px">'+esc2(rec.company)+'</div></div>'
-      +'<div class="item"><div class="k">Application ID</div><div class="v mono">'+esc2(rec.applicationId)+'</div></div>'
+      +'<div class="item"><div class="k">Application ID</div><div class="v mono">'+esc2(refText(rec))+'</div></div>'
       +'<div class="item"><div class="k">Deadline</div><div class="v" style="font-size:13px">'+(Date.parse(rec.aiInterview.deadline)>0?fmtDate(rec.aiInterview.deadline)+' · ':'')+'<span style="color:var(--'+due.cls+'-600)">'+due.t+'</span></div></div></div>'
       +'<div class="req-note" style="margin-top:14px">How the interview works:<ul style="margin:8px 0 0;padding-left:18px;font-size:12.5px">'
       +'<li>A short device check first: camera, microphone and internet.</li>'
@@ -27530,7 +27538,7 @@ table.data td .tl-af b{white-space:normal}
       : '<div class="req-note" style="background:var(--brand-100);color:var(--brand-700)">✓ AI Interview completed. Your application is under TeamLink review.</div>';
     var tl=(rec.timeline||[]).slice().map(function(t){ return '<div class="mt-step done" style="align-items:flex-start"><span class="dot"></span><span class="lbl" style="text-align:left"><b>'+esc2(t.label)+'</b>'+(t.detail?'<div style="font-weight:400;color:var(--text-soft);font-size:11px">'+esc2(t.detail)+'</div>':'')+'<div style="font-weight:400;color:var(--text-soft);font-size:10.5px">'+fmtDT(t.at)+'</div></span></div>'; }).join('');
     var content='<div style="display:flex;flex-direction:column;gap:16px">'
-      +'<div class="panel"><div class="panel-head"><div><h2>'+esc2(rec.jobTitle)+'</h2><div class="desc">'+esc2(rec.company)+' · <span class="mono">'+esc2(rec.applicationId)+'</span></div></div><span class="badge badge-brand">'+esc2(simpleStatus(rec.stage))+'</span></div>'
+      +'<div class="panel"><div class="panel-head"><div><h2>'+esc2(rec.jobTitle)+'</h2><div class="desc">'+esc2(rec.company)+' · <span class="mono">'+esc2(refText(rec))+'</span></div></div><span class="badge badge-brand">'+esc2(simpleStatus(rec.stage))+'</span></div>'
       +'<div class="panel-body"><div class="kv" style="grid-template-columns:repeat(3,1fr)">'
       +'<div class="item"><div class="k">Source</div><div class="v" style="font-size:13px">'+esc2(rec.source)+'</div></div>'
       +'<div class="item"><div class="k">Applied</div><div class="v" style="font-size:12px">'+fmtDT(rec.appliedISO)+'</div></div>'
@@ -27542,7 +27550,7 @@ table.data td .tl-af b{white-space:normal}
       +'<div class="panel"><div class="panel-head"><h2>Communication History</h2><span class="desc">All channels simulated</span></div><div class="panel-body pad0">'+commTable(rec)+'</div></div>'
       +'<div class="panel"><div class="panel-head"><h2>Application Timeline</h2></div><div class="panel-body"><div class="mini-timeline" style="flex-direction:column;align-items:stretch;gap:14px">'+(tl||'<div class="empty-note">No events yet.</div>')+'</div></div></div>'
       +'</div>';
-    return shell('applications','Application '+rec.applicationId,'Candidate · '+esc2(c?c.name:''),content);
+    return shell('applications','Application '+refText(rec),'Candidate · '+esc2(c?c.name:''),content);
   }
   function notFound(){ return shell('applications','Not found','Candidate','<div class="empty-note">That application could not be found. <a href="#/candidate/applications">Back to My Applications</a></div>'); }
 
@@ -27689,7 +27697,7 @@ table.data td .tl-af b{white-space:normal}
     if(c.resumeFile) items.push({ts:null, label:'Résumé uploaded ('+esc(c.resumeFile)+')'});
     recs.forEach(function(r){
       seen[r.jobId]=1;
-      items.push({ts:r.appliedISO, label:'Applied — '+esc(r.jobTitle)+' <span class="aid">('+esc(r.applicationId)+')</span>'});
+      items.push({ts:r.appliedISO, label:'Applied — '+esc(r.jobTitle)+' <span class="aid">('+esc((window.__lcRefText||function(x){return x.applicationId;})(r))+')</span>'});
       (r.timeline||[]).forEach(function(t){
         if(/AI Interview Completed/i.test(t.label)) items.push({ts:t.at, label:'AI Interview completed — '+esc(r.jobTitle)+(t.detail?' · '+esc(t.detail):'')});
       });
