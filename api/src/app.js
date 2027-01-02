@@ -235,6 +235,8 @@ export function createApp({ serveStatic = null, logger = console } = {}) {
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
+        /* the WhatsApp window shows TeamLink's own Green Start inbox (2027-01-02); no other outside site may be framed */
+        frameSrc: ["'self'", 'https://greenstart.teamlinks.in'],
         // The prototype loads exactly one external script — the EmailJS
         // browser SDK — and blocking it silently breaks email notifications.
         // Allowed explicitly rather than by opening up script-src.
