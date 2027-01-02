@@ -13,6 +13,7 @@
  */
 import { syncAll, reprocessUnmapped } from './process.js';
 import { fillShineHrCandidates } from './shine-hr-fill.js';
+import { fillShinePhones } from './phone-fill.js';
 
 const EVERY_MS = Number(process.env.INTAKE_SYNC_MS || 5 * 60 * 1000);
 
@@ -33,6 +34,11 @@ export async function tick() {
       const hr = await fillShineHrCandidates();
       if (hr.filled) console.log(`[intake] ${hr.filled} HR mailbox candidate(s) filled from their Shine mails`);
     } catch (err) { console.error('[intake] the HR fill failed:', err.message); }
+    /* Once: phones of Shine people read from the resumes they already sent (intake/phone-fill.js). */
+    try {
+      const ph = await fillShinePhones();
+      if (ph.people) console.log(`[intake] Shine phones from resumes: ${JSON.stringify(ph)}`);
+    } catch (err) { console.error('[intake] the phone fill failed:', err.message); }
 
     const out = await syncAll(SYSTEM, { onlyAuto: true });
     const imported = out.reduce((n, x) => n + (x.imported || 0), 0);

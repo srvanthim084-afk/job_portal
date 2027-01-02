@@ -255,8 +255,17 @@ function findPhones(text) {
     const norm = digits.length > 10 ? digits.slice(-10) : digits;
     if (!found.includes(norm)) found.push(norm);
   }
+  /* ONLY when that found no mobile: one written in other groupings - "+91 99999 99999", "9999 99 99 99", "9 9 9 9 9 9 9 9 9 9",
+     "+(91)-9999999999" (2027-01-02: 21 Shine resumes). Still exactly ten digits from 6-9 on one line, never part of a longer number. */
+  if (!found.some((p) => /^[6-9]\d{9}$/.test(p))) {
+    for (const m of String(text).matchAll(SPACED_MOBILE)) {
+      const norm = m[1].replace(/\D/g, '');
+      if (!found.includes(norm)) found.push(norm);
+    }
+  }
   return found;
 }
+const SPACED_MOBILE = /(?<!\d[ .\-\u2013]?)(?:(?:\+[ ]?)?\(?\+?91\)?[ .\-\u2013|]{0,4}|\b0)?(?<!\d)([6-9](?:[ .\-\u2013]{0,2}\d){9})(?![ .\-\u2013]?\d)/g;
 
 /*
  * SECTION HEADINGS ARE NOT NAMES.
