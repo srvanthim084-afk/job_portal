@@ -18,6 +18,14 @@ test('400 templates all arrive and a second sync changes nothing', async () => {
   const before = await n(`select count(*)::int n from comm_template_versions`);
   await receiveWhatsAppTemplates(withUser, SYSTEM, list);
   assert.equal(await n(`select count(*)::int n from comm_template_versions`), before);
+  // Marketing templates are removed, and one the portal synced itself is never sendable
+  const r = await receiveWhatsAppTemplates(withUser, SYSTEM, list.slice(2), ['tpl_0', 'tpl_1']);
+  assert.equal(r.removed, 2);
+  assert.equal(await n(`select count(*)::int n from comm_templates where wa_name like 'tpl_%' and not archived`), 398);
+  const { unsendable } = await import('../src/whatsapp/templates.js');
+  const t = { kind: 'whatsapp', wa_name: 'x', approval_state: 'approved', wa_status: 'approved', wa: { category: 'MARKETING' } };
+  assert.deepEqual(unsendable(t), ['Marketing templates are not used']);
+  assert.deepEqual(unsendable({ ...t, wa: { category: 'UTILITY' } }), []);
 });
 
 test.after(async () => { try { await dbh?.stop?.(); } catch { /* the test database */ } });

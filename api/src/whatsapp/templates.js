@@ -94,6 +94,7 @@ export function unsendable(t) {
   const wa = t.wa || {};
   if (t.kind !== 'whatsapp' || !t.wa_name) why.push('not a WhatsApp Business template');
   if (t.archived) why.push('archived');
+  if (String(wa.category || '').toUpperCase() === 'MARKETING') why.push('Marketing templates are not used');
   if (t.approval_state !== 'approved') why.push('waiting for approval in the portal');
   if (t.wa_status !== 'approved') why.push(t.wa_status ? `WhatsApp status is "${t.wa_status}", not approved` : 'not approved by WhatsApp');
   if ((wa.params || []).some((k) => !k)) why.push('some {{numbers}} are not matched to a candidate field yet');
