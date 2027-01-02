@@ -13,11 +13,11 @@ export const maskAddress = (v) => String(v || '')
 export async function mailReport() {
   const counts = (await withUser(ENGINE, (c) => c.query(
     `select channel, type,
-            count(*) filter (where state in ('accepted','delivered') and created_at > now() - interval '24 hours')::int as sent_day,
+            count(*) filter (where accepted_at is not null and state <> 'failed' and created_at > now() - interval '24 hours')::int as sent_day,
             count(*) filter (where state = 'failed' and created_at > now() - interval '24 hours')::int as failed_day,
-            count(*) filter (where state in ('accepted','delivered'))::int as sent_week,
+            count(*) filter (where accepted_at is not null and state <> 'failed')::int as sent_week,
             count(*) filter (where state = 'failed')::int as failed_week,
-            count(*) filter (where state in ('queued','unknown'))::int as waiting_week
+            count(*) filter (where state in ('queued','unknown') and accepted_at is null)::int as waiting_week
        from message_events where created_at > now() - interval '7 days'
       group by channel, type order by channel, type`))).rows;
   const failures = (await withUser(ENGINE, (c) => c.query(
