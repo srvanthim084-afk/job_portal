@@ -27,6 +27,7 @@ import { providers, providerMissing, providerTransport } from '../notify/provide
 import { loadChannelSettings, forgetChannelSettings } from '../notify/channel-settings.js';
 import { config } from '../config.js';
 import { emailLayout } from '../notify/layout.js';
+import { mailReport } from '../notify/mail-report.js';
 
 function parse(schema, body) {
   const out = schema.safeParse(body || {});
@@ -398,6 +399,10 @@ If you are reading this, notification email is working end to end.`,
    *
    * Go back for everyone a provider outage skipped.
    */
+  /* did the mails and SMS go? counts and recent failures, addresses masked (notify/mail-report.js) */
+  r.get('/notifications/mail-report', requireAuth(), requireRole('admin'),
+    wrap(async (_req, res) => res.json(await mailReport())));
+
   r.post('/notifications/retry', requireAuth(), requireRole('admin'),
     wrap(async (req, res) => {
       const b = parse(z.object({

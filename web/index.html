@@ -6232,6 +6232,20 @@ function tlDayJoinsBlock(){
   return `<div class="panel"><div class="panel-head"><h2>Joined the portal: today and yesterday</h2></div><div class="panel-body pad0" id="tlDayJoins">${tlDayJoinsInner()}</div></div>`;
 }
 
+/* Did the mails go? (Administrator): sent and failed, by kind, for the last 24 hours and 7 days. */
+function tlMailReport(){
+  var E=function(v){ return esc(String(v==null?'':v)); };
+  var name={welcome:'Welcome (registration)',APPLICATION_SUBMITTED:'Application received',otp:'OTP',password_reset:'Password reset',login:'Login details',other:'Other'};
+  TL.api.get('/notifications/mail-report').then(function(r){
+    var rows=(r.counts||[]).map(function(c){ return '<tr><td>'+E(c.channel==='sms'?'SMS':'Mail')+'</td><td>'+E(name[c.type]||String(c.type).replace(/_/g,' '))+'</td><td>'+c.sent_day+'</td><td>'+c.failed_day+'</td><td>'+c.sent_week+'</td><td>'+c.failed_week+'</td><td>'+c.waiting_week+'</td></tr>'; }).join('');
+    var bad=(r.failures||[]).map(function(f){ return '<tr><td>'+E(new Date(f.at).toLocaleString('en-IN'))+'</td><td>'+E(name[f.type]||f.type)+'</td><td>'+E(f.to)+'</td><td style="white-space:normal">'+E(f.reason)+'</td></tr>'; }).join('');
+    fcrModal('<div class="fcr-jd-head"><h3>Mail &amp; SMS report</h3><button class="fcr-jd-x" onclick="fcrCloseModal()">✕</button></div>'
+      +'<div style="max-height:75vh;overflow:auto">'
+      +(rows?'<table><thead><tr><th>Kind</th><th>Message</th><th>Sent 24h</th><th>Failed 24h</th><th>Sent 7d</th><th>Failed 7d</th><th>Waiting</th></tr></thead><tbody>'+rows+'</tbody></table>':'<p>Nothing was sent in the last 7 days.</p>')
+      +(bad?'<h4 style="margin:14px 0 6px">Latest failures</h4><table><thead><tr><th>When</th><th>Message</th><th>To</th><th>Why</th></tr></thead><tbody>'+bad+'</tbody></table>':'')
+      +'</div>');
+  }).catch(function(e){ toast((e&&e.message)||'The report could not be read.'); });
+}
 function pageAdminDash(section){
   if(!section || section==='home' || section==='dashboard') section='users';
   // Built only for the Applications section: it walks every candidate and application, which froze the other admin pages.
@@ -6250,6 +6264,7 @@ function pageAdminDash(section){
     ];
     content = `
     ${tlDayJoinsBlock()}
+    <div style="margin:0 0 10px"><button class="btn btn-ghost btn-sm" onclick="tlMailReport()">✉️ Mail &amp; SMS report</button></div>
     <div class="stat-row">${statTile('Total users', users.length)}${statTile(hr?'Present HRs':'Recruiters', staff.length)}${statTile('Clients', DATA.clients.length)}${statTile('Admins', 1)}</div>
     ${panel}
     ${hr?'':`<div class="panel"><div class="panel-head"><div><h2>All platform users</h2>${hr?'<div class="desc">HR staff as HRMS has them now. People who left are not listed; their imported candidates stay.</div>':''}</div></div><div class="panel-body pad0"><div class="tbl-wrap"><table class="data">
